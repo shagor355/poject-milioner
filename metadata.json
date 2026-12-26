@@ -1,0 +1,6 @@
+{
+  "name": "24moneybd - Multi Mobile Browser Pro",
+  "description": "Isolated 20-slot multi-platform mobile browser automation studio with dual-layer safety locks, two-tab worker architecture, visual fallback detection, and 24/7 watchdogs.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

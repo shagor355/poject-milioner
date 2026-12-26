@@ -1,0 +1,82 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    --font-display: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    --font-sans: 'DM Sans', system-ui, -apple-system, sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+
+    /* Executive Midnight Carbon Dark Theme Tokens */
+    --bg-void: #070A11;
+    --bg-base: #0C111C;
+    --bg-surface: #131B2B;
+    --bg-elevated: #1A253A;
+    --border-subtle: #1D2940;
+    --border-strong: #283754;
+    --accent-cyan: #38BDF8;
+    --accent-beam: #00E5FF;
+    --accent-teal: #00F5B8;
+    --lock-red: #FF3B5C;
+    --lock-green: #10D97B;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    background-color: #070A11;
+    color: #F8FAFC;
+    letter-spacing: 0.005em;
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: var(--font-display);
+  }
+
+  code, pre, .font-mono {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.lock-surface-red {
+  background: linear-gradient(135deg, #340E1A 0%, #1F0810 100%);
+  border-color: rgba(255, 59, 92, 0.58);
+  box-shadow: 0 0 14px rgba(255, 59, 92, 0.14);
+}
+
+.lock-surface-green {
+  background: linear-gradient(135deg, #0A2E20 0%, #071C15 100%);
+  border-color: rgba(16, 217, 123, 0.52);
+  box-shadow: 0 0 14px rgba(16, 217, 123, 0.12);
+}
+
+.profile-header-neon {
+  background: linear-gradient(180deg, #0C223B 0%, #0A172B 100%);
+}
+
+.glass-dock {
+  background: rgba(8, 19, 36, 0.92);
+  backdrop-filter: blur(14px);
+}
+
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+::-webkit-scrollbar-track {
+  background: #070A11;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #1D2940;
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #283754;
+}

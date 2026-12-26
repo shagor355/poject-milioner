@@ -1,0 +1,30 @@
+appId: com.24moneybd.multimobilebrowserpro
+productName: 24moneybd - Multi Mobile Browser Pro
+copyright: Copyright © 2026 24moneybd
+directories:
+  output: release
+files:
+  - dist/**/*
+  - dist-server/**/*
+  - electron/**/*
+  - server/**/*
+  - shared/**/*
+  - server.ts
+  - package.json
+  - node_modules/**/*
+asar: false
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+    - target: portable
+      arch:
+        - x64
+  artifactName: "${productName}-${version}-${arch}.${ext}"
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: 24moneybd Multi Mobile Browser Pro
