@@ -30,8 +30,16 @@ import {
   clearElectronPartitionCache,
   isElectronDesktop,
   syncPartitionToElectron,
+  syncSurfingToElectron,
 } from './lib/desktopBridge.ts';
+import { SOCIAL_LOGINS_CATALOG } from '../shared/platforms.ts';
 import { AutomationControlsHub } from './components/AutomationControlsHub.tsx';
+import {
+  FollowLimitSetDialog,
+  HumanModeDialog,
+  TasksAndStatsSheet,
+  TaskSpeedModeDialog,
+} from './components/AutomationDialogs.tsx';
 import { BrowserGridView } from './components/BrowserGridView.tsx';
 import { DashboardView } from './components/DashboardView.tsx';
 import {
@@ -81,6 +89,10 @@ export default function App() {
   const [loginsModalId, setLoginsModalId] = useState<string | null>(null);
   const [tabsModalId, setTabsModalId] = useState<string | null>(null);
   const [aboutModalOpen, setAboutModalOpen] = useState(false);
+  const [speedModeOpen, setSpeedModeOpen] = useState(false);
+  const [humanModeOpen, setHumanModeOpen] = useState(false);
+  const [followLimitOpen, setFollowLimitOpen] = useState(false);
+  const [tasksStatsOpen, setTasksStatsOpen] = useState(false);
 
   const [fullViewBrowserId, setFullViewBrowserId] = useState<string>('browser-01');
   const [streamPaused, setStreamPaused] = useState(false);
@@ -190,6 +202,35 @@ export default function App() {
     }
   }, [loading, slots, saveSnapshot]);
 
+  // Sync per-profile running/lock/task states + global engine settings to Electron main-process Engines
+  const surfingSyncSig = slots
+    .map((s) =>
+      [
+        s.config.browserId,
+        s.config.windowActive ? '1' : '0',
+        s.config.automationLocked ? '1' : '0',
+        s.config.countdownStop ? '1' : '0',
+        s.config.site,
+        s.config.mode,
+        s.config.singleTaskKey ?? '',
+        s.config.enabledTaskKeys.join(','),
+        s.config.lockedTaskKeys.join(','),
+        s.runtime.running ? '1' : '0',
+      ].join('|')
+    )
+    .join(';');
+
+  const humanModeSetting = settings?.humanMode ?? true;
+  const noTaskWaitSetting = settings?.noTaskWaitEnabled ?? false;
+  const noTaskWaitSecondsSetting = settings?.noTaskWaitSeconds ?? 120;
+  const speedModeSetting = settings?.speedMode ?? 'V13_FAST';
+  const keepAliveSetting = settings?.backgroundKeepAlive ?? true;
+
+  useEffect(() => {
+    if (loading || !isElectronDesktop()) return;
+    void syncSurfingToElectron(slots, settings);
+  }, [loading, surfingSyncSig, humanModeSetting, noTaskWaitSetting, noTaskWaitSecondsSetting, speedModeSetting, keepAliveSetting]);
+
   // Live SSE stream for runtime state, profile updates, unlimited slot sync, logs, and PC CPU/RAM/NET
   useEffect(() => {
     const source = new EventSource('/api/events');
@@ -295,8 +336,35 @@ export default function App() {
     accentColor?: string;
     proxyUrl?: string;
     namePrefix?: string;
+    startImmediately?: boolean;
   }) => {
-    const res = await api.createProfiles(payload);
+    const res = await api.createProfiles({
+      count: payload.count,
+      site: payload.site,
+      deviceIndex: payload.deviceIndex,
+      customStealth: payload.customStealth,
+      accentColor: payload.accentColor,
+      proxyUrl: payload.proxyUrl,
+      namePrefix: payload.namePrefix,
+    });
+    if (payload.startImmediately === false && res.created.length > 0) {
+      for (const s of res.created) {
+        await api.updateBrowserConfig(s.config.browserId, { windowActive: false });
+      }
+      const refreshed = await api.bootstrap();
+      setSlots(refreshed.slots);
+      setSummary(refreshed.summary);
+      setSystemStats(refreshed.systemStats);
+      if (isElectronDesktop()) {
+        for (const s of refreshed.slots) {
+          void syncPartitionToElectron(s.config, settings);
+        }
+      }
+      flashBanner(
+        `Saved ${res.created.length} stopped profile${res.created.length === 1 ? '' : 's'} to Launchpad (Total: ${refreshed.slots.length})`
+      );
+      return;
+    }
     if (isElectronDesktop()) {
       for (const s of res.created) {
         void syncPartitionToElectron(s.config, settings);
@@ -335,6 +403,31 @@ export default function App() {
       }
     }
     flashBanner(`Removed profile ${browserId}`);
+  };
+
+  const handleDeleteSelectedProfiles = async (browserIds: string[]) => {
+    const cleanIds = Array.from(new Set(browserIds));
+    if (cleanIds.length === 0) return;
+    setFleetBusy(true);
+    try {
+      const res = await api.deleteSelectedProfiles(cleanIds);
+      setSlots(res.slots);
+      saveSnapshot(res.slots);
+      setSummary(res.summary);
+      const deletedSet = new Set(res.deletedIds);
+      setSelectedIds((prev) => prev.filter((id) => !deletedSet.has(id)));
+      if (hubBrowserId && deletedSet.has(hubBrowserId)) setHubBrowserId(null);
+      if (deletedSet.has(fullViewBrowserId)) {
+        if (res.slots[0]) {
+          setFullViewBrowserId(res.slots[0].config.browserId);
+        } else if (activeView === 'FULL_BROWSER') {
+          setActiveView('BROWSERS');
+        }
+      }
+      flashBanner(`Deleted ${res.deletedCount} marked profile(s)`);
+    } finally {
+      setFleetBusy(false);
+    }
   };
 
   const handleStartBrowser = async (browserId: string) => {
@@ -389,6 +482,28 @@ export default function App() {
       setSlots(res.slots);
       setSummary(res.summary);
       flashBanner(`Activated ${res.activatedCount} stopped profile window(s).`);
+    } finally {
+      setFleetBusy(false);
+    }
+  };
+
+  const handleRestoreDefaultProfiles = async () => {
+    setFleetBusy(true);
+    try {
+      const res = await api.restoreDefaultProfiles();
+      setSlots(res.slots);
+      setSummary(res.summary);
+      saveSnapshot(res.slots);
+      if (isElectronDesktop()) {
+        for (const s of res.slots) {
+          void syncPartitionToElectron(s.config, settings);
+        }
+      }
+      flashBanner(
+        res.restoredCount > 0
+          ? `Restored ${res.restoredCount} default starter mobile profile(s).`
+          : 'All 20 starter profiles are already loaded.'
+      );
     } finally {
       setFleetBusy(false);
     }
@@ -455,6 +570,10 @@ export default function App() {
     setSelectedIds(slots.filter((s) => !s.config.automationLocked).map((s) => s.config.browserId));
   };
 
+  const handleSelectAllProfiles = () => {
+    setSelectedIds(slots.map((s) => s.config.browserId));
+  };
+
   const handleOpenFullView = (browserId: string) => {
     setFullViewBrowserId(browserId);
     setActiveView('FULL_BROWSER');
@@ -464,7 +583,15 @@ export default function App() {
     try {
       const res = await api.launchRealChrome(browserId, url);
       setRealChrome(res.realChrome);
-      flashBanner(`Opened Real Google Chrome (720×1600 Mobile) for ${browserId}`);
+      const targetSlot = slots.find((s) => s.config.browserId === browserId);
+      if (isElectronDesktop() && targetSlot) {
+        void window.desktopBridge?.syncChromeCookies?.({
+          browserId,
+          partition: targetSlot.config.partition,
+          watch: true,
+        });
+      }
+      flashBanner(`Opened Real Google Chrome for ${browserId} (Auto cookie sync active)`);
     } catch (err) {
       flashBanner(
         err instanceof Error
@@ -522,6 +649,61 @@ export default function App() {
     } catch {}
   };
 
+  const handleToggleDesktopAll = async () => {
+    if (slots.length === 0) return;
+    const nextDesktop = !slots.every((s) => s.config.desktopSite);
+    setFleetBusy(true);
+    try {
+      for (const s of slots) {
+        await api.updateBrowserConfig(s.config.browserId, { desktopSite: nextDesktop });
+      }
+      const refreshed = await api.bootstrap();
+      setSlots(refreshed.slots);
+      setSummary(refreshed.summary);
+      flashBanner(`Desktop Site ${nextDesktop ? 'enabled' : 'disabled'} across all profiles.`);
+    } finally {
+      setFleetBusy(false);
+    }
+  };
+
+  const handleClearAllData = async (kind: 'CACHE' | 'HISTORY' | 'COOKIES') => {
+    if (slots.length === 0) return;
+    setFleetBusy(true);
+    try {
+      if (kind === 'CACHE') {
+        for (const s of slots) {
+          await api.clearCache(s.config.browserId);
+          if (isElectronDesktop()) {
+            await clearElectronPartitionCache(s.config.partition);
+          }
+        }
+        flashBanner('Cleared browser cache across all isolated partitions.');
+      } else if (kind === 'HISTORY') {
+        for (const s of slots) {
+          await api.updateBrowserConfig(s.config.browserId, { history: [] });
+        }
+        const refreshed = await api.bootstrap();
+        setSlots(refreshed.slots);
+        flashBanner('Cleared browsing history across all profiles.');
+      } else {
+        const clearedMap: Record<string, boolean> = {};
+        for (const net of SOCIAL_LOGINS_CATALOG) clearedMap[net.key] = false;
+        for (const s of slots) {
+          await api.updateBrowserConfig(s.config.browserId, { socialLogins: clearedMap });
+          await api.clearCache(s.config.browserId);
+          if (isElectronDesktop()) {
+            await clearElectronPartitionCache(s.config.partition);
+          }
+        }
+        const refreshed = await api.bootstrap();
+        setSlots(refreshed.slots);
+        flashBanner('Cleared cookies & social session states across all profiles.');
+      }
+    } finally {
+      setFleetBusy(false);
+    }
+  };
+
   const hubSlot = hubBrowserId ? slots.find((s) => s.config.browserId === hubBrowserId) ?? null : null;
   const editSlot = editProfileId ? slots.find((s) => s.config.browserId === editProfileId) ?? null : null;
   const proxySlot = proxyModalId ? slots.find((s) => s.config.browserId === proxyModalId) ?? null : null;
@@ -559,11 +741,11 @@ export default function App() {
   ];
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#070A11] text-[#F8FAFC]">
+    <div className="min-h-screen flex flex-col bg-[#060911] text-[#F8FAFC]">
       {/* Executive Midnight Carbon Top Application Title Strip */}
-      <div className="h-9 px-4 bg-[#0C111C] border-b border-[#1D2940] flex items-center justify-between text-xs select-none">
+      <div className="h-9 px-4 bg-[#0B101C] border-b border-[#192236] flex items-center justify-between text-xs select-none">
         <div className="flex items-center gap-2">
-          <div className="w-5 h-5 rounded-md bg-gradient-to-br from-[#38BDF8] via-[#6366F1] to-[#A78BFA] flex items-center justify-center text-[10px] font-extrabold text-white">
+          <div className="w-5 h-5 rounded-md bg-gradient-to-br from-[#00E5FF] via-[#38BDF8] to-[#10B981] flex items-center justify-center text-[10px] font-extrabold text-[#060911]">
             24
           </div>
           <span className="font-display font-semibold text-[#F8FAFC] tracking-tight">
@@ -585,12 +767,12 @@ export default function App() {
       {/* Main Split Workspace */}
       <div className="flex-1 flex min-h-0">
         {/* Left Navigation Sidebar */}
-        <aside className="w-[205px] shrink-0 bg-[#0C111C] border-r border-[#1D2940] flex flex-col justify-between">
+        <aside className="w-[205px] shrink-0 bg-[#0B101C] border-r border-[#192236] flex flex-col justify-between">
           <div>
             {/* 24moneybd Brand Header */}
-            <div className="py-5 px-4 border-b border-[#1D2940] flex flex-col items-center text-center gap-2">
-              <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-[#00E5FF] via-[#38BDF8] to-[#A78BFA] shadow-lg shadow-[#38BDF8]/20 flex items-center justify-center">
-                <span className="font-display font-extrabold text-lg text-[#070A11] tracking-tighter">
+            <div className="py-5 px-4 border-b border-[#192236] flex flex-col items-center text-center gap-2">
+              <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-[#00E5FF] via-[#38BDF8] to-[#10B981] shadow-lg shadow-[#00E5FF]/20 flex items-center justify-center">
+                <span className="font-display font-extrabold text-lg text-[#060911] tracking-tighter">
                   24
                 </span>
               </div>
@@ -613,8 +795,8 @@ export default function App() {
                     onClick={() => setActiveView(item.id)}
                     className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                       active
-                        ? 'bg-gradient-to-r from-[#0C223B] to-[#131B2B] text-[#00E5FF] border border-[#38BDF8]/50'
-                        : 'text-[#94A3B8] hover:text-[#F8FAFC] hover:bg-[#131B2B]'
+                        ? 'bg-gradient-to-r from-[#091124] to-[#111828] text-[#00E5FF] border border-[#38BDF8]/50'
+                        : 'text-[#94A3B8] hover:text-[#F8FAFC] hover:bg-[#111828]'
                     }`}
                   >
                     <Icon className="w-4 h-4 shrink-0" />
@@ -626,8 +808,8 @@ export default function App() {
           </div>
 
           {/* Live PC Hardware Status (CPU / RAM / NET) */}
-          <div className="p-3 border-t border-[#1D2940] space-y-2.5">
-            <div className="rounded-xl bg-[#131B2B] border border-[#283754] p-3 space-y-2">
+          <div className="p-3 border-t border-[#192236] space-y-2.5">
+            <div className="rounded-xl bg-[#111828] border border-[#222D45] p-3 space-y-2">
               <div className="flex items-center justify-between text-xs font-bold text-[#F8FAFC]">
                 <span>System Status</span>
                 <span className="w-2 h-2 rounded-full bg-[#00F5B8] shadow-[0_0_8px_#00F5B8]" />
@@ -638,7 +820,7 @@ export default function App() {
                   <span>CPU: {systemStats?.cpuPercent ?? 0}%</span>
                   <span>{systemStats?.cpuCores ?? 0}c</span>
                 </div>
-                <div className="h-1.5 w-full rounded-full bg-[#070A11] overflow-hidden">
+                <div className="h-1.5 w-full rounded-full bg-[#060911] overflow-hidden">
                   <div
                     className="h-full bg-[#00F5B8] transition-all duration-500"
                     style={{ width: `${systemStats?.cpuPercent ?? 12}%` }}
@@ -651,7 +833,7 @@ export default function App() {
                     {systemStats ? `${systemStats.ramUsedGb}/${systemStats.ramTotalGb}G` : ''}
                   </span>
                 </div>
-                <div className="h-1.5 w-full rounded-full bg-[#070A11] overflow-hidden">
+                <div className="h-1.5 w-full rounded-full bg-[#060911] overflow-hidden">
                   <div
                     className="h-full bg-[#38BDF8] transition-all duration-500"
                     style={{ width: `${systemStats?.ramPercent ?? 34}%` }}
@@ -660,7 +842,7 @@ export default function App() {
               </div>
 
               {systemStats && (
-                <div className="pt-1 border-t border-[#1D2940] text-[10px] text-[#94A3B8] leading-snug">
+                <div className="pt-1 border-t border-[#192236] text-[10px] text-[#94A3B8] leading-snug">
                   Recommended active:{' '}
                   <span className="font-mono font-bold text-[#00E5FF]">
                     ~{systemStats.recommendedMaxActive} slots
@@ -672,7 +854,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => setCreateModalOpen(true)}
-              className="w-full inline-flex items-center justify-center gap-1.5 py-2 rounded-xl text-xs font-extrabold text-[#070A11] bg-gradient-to-r from-[#38BDF8] to-[#00F5B8] hover:brightness-110 transition-all cursor-pointer"
+              className="w-full inline-flex items-center justify-center gap-1.5 py-2 rounded-xl text-xs font-extrabold text-[#060911] bg-gradient-to-r from-[#38BDF8] to-[#00F5B8] hover:brightness-110 transition-all cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
               New Profile
@@ -683,7 +865,7 @@ export default function App() {
         {/* Right Main Column */}
         <div className="flex-1 min-w-0 flex flex-col">
           {/* Executive Horizontal Nav + Global Fleet Controls Bar */}
-          <header className="h-14 px-4 bg-[#0C111C] border-b border-[#1D2940] flex items-center justify-between gap-4 sticky top-0 z-30">
+          <header className="h-14 px-4 bg-[#0B101C] border-b border-[#192236] flex items-center justify-between gap-4 sticky top-0 z-30">
             <nav className="flex items-center gap-1 overflow-x-auto" aria-label="Primary tabs">
               {topTabs.map((tab) => {
                 const Icon = tab.icon;
@@ -697,8 +879,8 @@ export default function App() {
                     onClick={() => setActiveView(tab.id)}
                     className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                       active
-                        ? 'bg-[#0C223B] text-[#00E5FF] border border-[#38BDF8]/50'
-                        : 'text-[#94A3B8] hover:text-[#F8FAFC] hover:bg-[#131B2B]'
+                        ? 'bg-[#091124] text-[#00E5FF] border border-[#38BDF8]/50'
+                        : 'text-[#94A3B8] hover:text-[#F8FAFC] hover:bg-[#111828]'
                     }`}
                   >
                     <Icon className="w-3.5 h-3.5" />
@@ -710,7 +892,7 @@ export default function App() {
 
             <div className="flex items-center gap-2 shrink-0">
               {/* Live Running X/N Readout */}
-              <div className="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[#070A11] border border-[#283754] text-xs font-mono tabular-nums text-[#F8FAFC]">
+              <div className="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[#060911] border border-[#222D45] text-xs font-mono tabular-nums text-[#F8FAFC]">
                 <span
                   className={`w-2 h-2 rounded-full ${
                     (summary?.activeAutomations ?? 0) > 0
@@ -725,7 +907,7 @@ export default function App() {
                 type="button"
                 disabled={fleetBusy || loading}
                 onClick={handleStartAll}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-extrabold text-[#070A11] bg-gradient-to-r from-[#00F5B8] to-[#10D97B] hover:brightness-110 disabled:opacity-50 transition-all cursor-pointer whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-extrabold text-[#060911] bg-gradient-to-r from-[#00F5B8] to-[#10D97B] hover:brightness-110 disabled:opacity-50 transition-all cursor-pointer whitespace-nowrap"
               >
                 <Play className="w-3.5 h-3.5 fill-current" />
                 {selectedIds.length > 0 ? `Start (${selectedIds.length})` : 'Start All'}
@@ -736,7 +918,7 @@ export default function App() {
                 disabled={fleetBusy || loading}
                 onClick={handleRestartAll}
                 title="Restart all currently running unlocked browsers"
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-bold text-[#F8FAFC] bg-[#131B2B] hover:bg-[#1A253A] border border-[#283754] disabled:opacity-50 transition-colors cursor-pointer whitespace-nowrap"
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-bold text-[#F8FAFC] bg-[#111828] hover:bg-[#1A2338] border border-[#222D45] disabled:opacity-50 transition-colors cursor-pointer whitespace-nowrap"
               >
                 <RotateCw className="w-3.5 h-3.5 text-[#38BDF8]" />
                 <span className="hidden lg:inline">Restart All</span>
@@ -756,7 +938,7 @@ export default function App() {
 
           {/* Status Feedback Banner */}
           {bannerMessage && (
-            <div className="px-4 py-2 bg-[#0C223B] border-b border-[#38BDF8]/40 text-xs font-medium text-[#00E5FF] flex items-center justify-between">
+            <div className="px-4 py-2 bg-[#091124] border-b border-[#38BDF8]/40 text-xs font-medium text-[#00E5FF] flex items-center justify-between">
               <span>{bannerMessage}</span>
               <button
                 type="button"
@@ -769,13 +951,13 @@ export default function App() {
           )}
 
           {/* Main Workspace Canvas */}
-          <main className="flex-1 p-4 overflow-y-auto">
+          <main className="relative flex-1 p-4 overflow-y-auto bg-[#060911]">
             {loading ? (
               <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-5 gap-3">
                 {Array.from({ length: 15 }).map((_, idx) => (
                   <div
                     key={idx}
-                    className="h-[280px] rounded-xl bg-[#0C111C] border border-[#1D2940] animate-pulse"
+                    className="h-[280px] rounded-xl bg-[#0B101C] border border-[#192236] animate-pulse"
                   />
                 ))}
               </div>
@@ -792,12 +974,23 @@ export default function App() {
               </div>
             ) : (
               <>
-                {/* Keep BrowserGridView ALWAYS MOUNTED so every profile stays live & active in the background */}
-                <div className={activeView === 'BROWSERS' ? '' : 'hidden'}>
+                {/* Keep BrowserGridView ALWAYS MOUNTED and on-screen behind active view (no invisible/opacity-0/offscreen) so OOPiF webviews never occlude */}
+                <div
+                  className={
+                    activeView === 'BROWSERS'
+                      ? 'relative z-10'
+                      : 'absolute inset-0 z-0 pointer-events-none overflow-hidden'
+                  }
+                >
                   <BrowserGridView
                     slots={slots}
                     selectedIds={selectedIds}
+                    suspendedBrowserId={
+                      activeView === 'FULL_BROWSER' ? fullViewSlot?.config.browserId : undefined
+                    }
                     searchEngine={settings?.defaultSearchEngine ?? 'google'}
+                    settings={settings}
+                    systemStats={systemStats}
                     realChrome={realChrome}
                     onLaunchRealChrome={handleLaunchRealChrome}
                     onCloseRealChrome={handleCloseRealChrome}
@@ -807,13 +1000,26 @@ export default function App() {
                     onCloseAllRealChrome={handleCloseAllRealChrome}
                     onToggleSelect={handleToggleSelect}
                     onSelectAllUnlocked={handleSelectAllUnlocked}
+                    onSelectAll={handleSelectAllProfiles}
                     onClearSelection={() => setSelectedIds([])}
+                    onDeleteSelected={handleDeleteSelectedProfiles}
                     onOpenHub={(id) => setHubBrowserId(id)}
                     onOpenFullView={handleOpenFullView}
                     onOpenCreateModal={() => setCreateModalOpen(true)}
                     onEditProfile={(id) => setEditProfileId(id)}
                     onOpenProxyModal={(id) => setProxyModalId(id)}
                     onOpenTabsModal={(id) => setTabsModalId(id)}
+                    onOpenLogins={(id) => setLoginsModalId(id)}
+                    onOpenProfiles={() => setActiveView('PROFILES')}
+                    onOpenStats={() => setTasksStatsOpen(true)}
+                    onOpenSpeedMode={() => setSpeedModeOpen(true)}
+                    onOpenHumanMode={() => setHumanModeOpen(true)}
+                    onOpenFollowLimit={() => setFollowLimitOpen(true)}
+                    onStartAll={handleStartAll}
+                    onStopAll={handleStopAll}
+                    onStartAllWindows={handleStartAllWindows}
+                    onUpdateSettings={handleUpdateSettings}
+                    onRestoreDefaults={handleRestoreDefaultProfiles}
                     onOpenSettings={() => setActiveView('SETTINGS')}
                     onOpenAbout={() => setAboutModalOpen(true)}
                     onToggleMasterLock={(id, nextLocked) =>
@@ -829,6 +1035,7 @@ export default function App() {
                     }
                     onNavigateHistory={handleNavigateHistory}
                     onOpenWorkerTab={handleOpenWorkerTab}
+                    onCloseWorkerTab={handleCloseWorkerTab}
                     onClearCache={async (id) => {
                       await api.clearCache(id);
                       const target = slots.find((s) => s.config.browserId === id);
@@ -838,7 +1045,9 @@ export default function App() {
                   />
                 </div>
 
-                {activeView === 'FULL_BROWSER' && fullViewSlot && settings && (
+                {activeView !== 'BROWSERS' && (
+                  <div className="relative z-20 bg-[#060911] min-h-full">
+                    {activeView === 'FULL_BROWSER' && fullViewSlot && settings && (
                   <FullBrowserView
                     slot={fullViewSlot}
                     allSlots={slots}
@@ -853,13 +1062,16 @@ export default function App() {
                     onSelectBrowser={(id) => setFullViewBrowserId(id)}
                     onOpenHub={(id) => setHubBrowserId(id)}
                     onOpenProfiles={() => setActiveView('PROFILES')}
-                    onOpenStats={() => setActiveView('DASHBOARD')}
+                    onOpenStats={() => setTasksStatsOpen(true)}
                     onOpenLogins={(id) => setLoginsModalId(id)}
                     onOpenSettings={() => setActiveView('SETTINGS')}
                     onOpenProxyModal={(id) => setProxyModalId(id)}
                     onOpenTabsModal={(id) => setTabsModalId(id)}
                     onEditProfile={(id) => setEditProfileId(id)}
                     onOpenAbout={() => setAboutModalOpen(true)}
+                    onOpenSpeedMode={() => setSpeedModeOpen(true)}
+                    onOpenHumanMode={() => setHumanModeOpen(true)}
+                    onOpenFollowLimit={() => setFollowLimitOpen(true)}
                     onStart={handleStartBrowser}
                     onStop={handleStopBrowser}
                     onRestart={handleRestartBrowser}
@@ -892,10 +1104,16 @@ export default function App() {
                     slots={slots}
                     settings={settings}
                     systemStats={systemStats}
+                    selectedIds={selectedIds}
+                    onToggleSelect={handleToggleSelect}
+                    onSelectAll={handleSelectAllProfiles}
+                    onClearSelection={() => setSelectedIds([])}
+                    onDeleteSelected={handleDeleteSelectedProfiles}
                     onOpenCreateModal={() => setCreateModalOpen(true)}
                     onQuickBatchCreate={(count) =>
                       handleCreateProfiles({ count, site: 'MIXED' })
                     }
+                    onRestoreDefaults={handleRestoreDefaultProfiles}
                     onEditProfile={(id) => setEditProfileId(id)}
                     onOpenProxyModal={(id) => setProxyModalId(id)}
                     onCloneProfile={handleCloneProfile}
@@ -980,6 +1198,8 @@ export default function App() {
                   <SettingsView
                     settings={settings}
                     sqliteJournalMode={summary.sqliteJournalMode}
+                    activeProfilesCount={slots.length}
+                    desktopSiteAllActive={slots.length > 0 && slots.every((s) => s.config.desktopSite)}
                     onUpdateSettings={handleUpdateSettings}
                     onResetSessionStats={async () => {
                       const res = await api.resetSessionStats();
@@ -987,7 +1207,17 @@ export default function App() {
                       await loadBootstrap();
                       flashBanner('Session completion counters reset across all profiles.');
                     }}
+                    onOpenSpeedMode={() => setSpeedModeOpen(true)}
+                    onOpenHumanMode={() => setHumanModeOpen(true)}
+                    onOpenFollowLimit={() => setFollowLimitOpen(true)}
+                    onOpenFirstHub={() => {
+                      if (slots[0]) setHubBrowserId(slots[0].config.browserId);
+                    }}
+                    onToggleDesktopAll={handleToggleDesktopAll}
+                    onClearAllData={handleClearAllData}
                   />
+                )}
+                  </div>
                 )}
               </>
             )}
@@ -1068,6 +1298,13 @@ export default function App() {
           onUpdateProfile={(id, patch) =>
             handleUpdateBrowserConfig(id, patch as Parameters<typeof api.updateBrowserConfig>[1])
           }
+          onClearProfileSession={async (id) => {
+            await api.clearCache(id);
+            const target = slots.find((s) => s.config.browserId === id);
+            if (target && isElectronDesktop()) {
+              await clearElectronPartitionCache(target.config.partition);
+            }
+          }}
           onFlashNotice={flashBanner}
         />
       )}
@@ -1085,7 +1322,70 @@ export default function App() {
       )}
 
       {/* 7. About Developer Modal */}
-      {aboutModalOpen && <AboutDeveloperModal onClose={() => setAboutModalOpen(false)} />}
+      {aboutModalOpen && (
+        <AboutDeveloperModal
+          onClose={() => setAboutModalOpen(false)}
+          onOpenInBrowser={(url, label) => {
+            if (slots[0]) {
+              void handleUpdateBrowserConfig(slots[0].config.browserId, { navigateUrl: url });
+              setAboutModalOpen(false);
+            }
+            flashBanner(`Copied & opened ${label}: ${url}`);
+          }}
+        />
+      )}
+
+      {/* 8. Task Speed Mode Tuning Dialog */}
+      {speedModeOpen && settings && (
+        <TaskSpeedModeDialog
+          settings={settings}
+          systemStats={systemStats}
+          onUpdateSettings={handleUpdateSettings}
+          onClose={() => setSpeedModeOpen(false)}
+        />
+      )}
+
+      {/* 9. Human Mode Simulation Dialog */}
+      {humanModeOpen && settings && (
+        <HumanModeDialog
+          settings={settings}
+          onUpdateSettings={handleUpdateSettings}
+          onClose={() => setHumanModeOpen(false)}
+        />
+      )}
+
+      {/* 10. Follow Limit Set Dialog */}
+      {followLimitOpen && settings && (
+        <FollowLimitSetDialog
+          settings={settings}
+          onUpdateSettings={handleUpdateSettings}
+          onResetSessionStats={async () => {
+            const res = await api.resetSessionStats();
+            setSummary(res.summary);
+            await loadBootstrap();
+            flashBanner('Follow limit & session counters reset.');
+          }}
+          onClose={() => setFollowLimitOpen(false)}
+        />
+      )}
+
+      {/* 11. Tasks & Follow Limits Stats Sheet */}
+      {tasksStatsOpen && settings && (
+        <TasksAndStatsSheet
+          summary={summary}
+          settings={settings}
+          logs={logs}
+          onEditLimits={() => {
+            setTasksStatsOpen(false);
+            setFollowLimitOpen(true);
+          }}
+          onClearLogs={async () => {
+            await api.clearLogs();
+            setLogs([]);
+          }}
+          onClose={() => setTasksStatsOpen(false)}
+        />
+      )}
     </div>
   );
 }

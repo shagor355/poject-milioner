@@ -1,4 +1,5 @@
 import { EventEmitter } from 'node:events';
+import net from 'node:net';
 import os from 'node:os';
 import {
   buildStealthForDeviceIndex,
@@ -36,6 +37,7 @@ import {
   initDatabase,
   insertLog,
   resetAllSessionCounts,
+  restoreDefaultBrowserSeeds,
   saveBrowserProfile,
   updateGlobalSettings,
 } from '../db.ts';
@@ -61,6 +63,67 @@ const PROXY_COUNTRIES = [
   { code: 'GB', flag: '🇬🇧' },
   { code: 'CA', flag: '🇨🇦' },
 ];
+
+export function parseProxyEndpointString(raw: string): ProfileProxyConfig {
+  const trimmed = raw.trim();
+  if (!trimmed) return createEmptyProxyConfig();
+  const schemeMatch = trimmed.match(/^([a-z0-9]+):\/\//i);
+  const protoRaw = schemeMatch ? schemeMatch[1].toLowerCase() : 'socks5';
+  const protocol: 'http' | 'https' | 'socks5' =
+    protoRaw === 'http' || protoRaw === 'https' || protoRaw === 'socks5' ? protoRaw : 'socks5';
+  const remainder = schemeMatch ? trimmed.slice(schemeMatch[0].length) : trimmed;
+  try {
+    const parsed = new URL(`http://${remainder}`);
+    const host = parsed.hostname.trim().slice(0, 128);
+    const port = (parsed.port || (protocol === 'https' ? '443' : protocol === 'http' ? '80' : '')).trim().slice(0, 10);
+    if (!host || !port) return createEmptyProxyConfig();
+
+    let hash = 0;
+    for (let i = 0; i < host.length; i++) hash = (hash * 31 + host.charCodeAt(i)) >>> 0;
+    const country = PROXY_COUNTRIES[hash % PROXY_COUNTRIES.length];
+
+    return {
+      enabled: true,
+      protocol,
+      host,
+      port,
+      username: decodeURIComponent(parsed.username || '').slice(0, 80),
+      password: decodeURIComponent(parsed.password || '').slice(0, 80),
+      connected: true,
+      exitIp: host,
+      countryCode: country.code,
+      countryFlag: country.flag,
+      latencyMs: 0,
+    };
+  } catch {
+    return createEmptyProxyConfig();
+  }
+}
+
+function probeTcpEndpoint(
+  host: string,
+  port: number,
+  timeoutMs = 3500
+): Promise<{ ok: boolean; latencyMs: number; reason?: string }> {
+  return new Promise((resolve) => {
+    const startedAt = Date.now();
+    let settled = false;
+    const finish = (ok: boolean, reason?: string) => {
+      if (settled) return;
+      settled = true;
+      try {
+        socket.destroy();
+      } catch {}
+      resolve({ ok, latencyMs: Math.max(1, Date.now() - startedAt), reason });
+    };
+
+    const socket = net.createConnection({ host, port });
+    socket.setTimeout(timeoutMs);
+    socket.once('connect', () => finish(true));
+    socket.once('timeout', () => finish(false, `Timed out connecting to ${host}:${port}`));
+    socket.once('error', (err) => finish(false, err?.message || `Unable to reach ${host}:${port}`));
+  });
+}
 
 export class AutomationManager extends EventEmitter {
   public readonly browseProxy = new IsolatedBrowseProxy();
@@ -244,6 +307,31 @@ export class AutomationManager extends EventEmitter {
     return createdSlots;
   }
 
+  public restoreDefaultProfiles(): {
+    restoredCount: number;
+    addedCount: number;
+    slots: BrowserSlotFull[];
+  } {
+    const { added } = restoreDefaultBrowserSeeds();
+    for (const profile of added) {
+      this.registerController(profile);
+    }
+    const allSlots = this.getAllSlots();
+    if (added.length > 0) {
+      const savedLog = insertLog({
+        browserId: added[0].browserId,
+        browserName: 'Fleet Restore',
+        site: added[0].site,
+        category: 'ENGINE',
+        taskKey: null,
+        message: `Restored ${added.length} default multi-site profile${added.length === 1 ? '' : 's'}`,
+      });
+      this.emit('log', savedLog);
+      this.emit('slots_sync', allSlots);
+    }
+    return { restoredCount: added.length, addedCount: added.length, slots: allSlots };
+  }
+
   public cloneProfile(sourceBrowserId: string): BrowserSlotFull | null {
     const source = getBrowserProfile(sourceBrowserId);
     if (!source) return null;
@@ -292,6 +380,38 @@ export class AutomationManager extends EventEmitter {
       this.emit('slots_sync', this.getAllSlots());
     }
     return deleted;
+  }
+
+  public deleteProfilesBulk(browserIds: string[]): string[] {
+    const deletedIds: string[] = [];
+    for (const browserId of browserIds) {
+      const profile = getBrowserProfile(browserId);
+      if (!profile) continue;
+      const ctrl = this.controllers.get(browserId);
+      if (ctrl) {
+        ctrl.stop('Profile deleted');
+        ctrl.destroy();
+        this.controllers.delete(browserId);
+      }
+      const deleted = deleteBrowserProfileInDb(browserId);
+      if (deleted) {
+        this.browseProxy.clearPartitionCookies(profile.partition);
+        deletedIds.push(browserId);
+      }
+    }
+    if (deletedIds.length > 0) {
+      const savedLog = insertLog({
+        browserId: 'fleet',
+        browserName: 'Fleet Manager',
+        site: 'PR_SOCIAL',
+        category: 'ENGINE',
+        taskKey: null,
+        message: `Bulk deleted ${deletedIds.length} marked profile(s)`,
+      });
+      this.emit('log', savedLog);
+      this.emit('slots_sync', this.getAllSlots());
+    }
+    return deletedIds;
   }
 
   public navigateHistory(
@@ -355,7 +475,35 @@ export class AutomationManager extends EventEmitter {
     if (ctrl) ctrl.recordBrowseHit(info);
   }
 
-  public testAndConnectProxy(
+  public handleExternalSurfingEvent(browserId: string, payload: Record<string, unknown>): boolean {
+    const ctrl = this.controllers.get(browserId);
+    if (!ctrl) return false;
+    if (payload?.action === 'reset_all_tabs_surf') {
+      const targetUrl =
+        typeof payload.url === 'string' && payload.url.startsWith('http')
+          ? payload.url
+          : 'https://pr.social/surf/view?z=360';
+      const current = getBrowserProfile(browserId);
+      if (current) {
+        const baseTab = current.tabs[0] ?? {
+          id: 'tab-1',
+          title: 'PR.Social',
+          url: targetUrl,
+          active: true,
+          pinned: false,
+        };
+        this.updateProfileConfig(browserId, {
+          tabs: [{ ...baseTab, title: 'PR.Social', url: targetUrl, active: true }],
+        });
+      }
+      ctrl.applyExternalSurfingEvent({ ...payload, action: 'close_tab2', primaryTabUrl: targetUrl });
+      return true;
+    }
+    ctrl.applyExternalSurfingEvent(payload);
+    return true;
+  }
+
+  public async testAndConnectProxy(
     browserId: string,
     input: {
       protocol: 'http' | 'https' | 'socks5';
@@ -364,35 +512,47 @@ export class AutomationManager extends EventEmitter {
       username?: string;
       password?: string;
     }
-  ): BrowserSlotFull | null {
+  ): Promise<{ ok: boolean; reason?: string; slot: BrowserSlotFull | null }> {
     const current = getBrowserProfile(browserId);
-    if (!current) return null;
+    if (!current) return { ok: false, reason: 'Browser slot not found', slot: null };
     const host = input.host.trim().slice(0, 128);
-    const port = input.port.trim().slice(0, 10);
-    if (!host || !port) return null;
+    const portStr = input.port.trim().slice(0, 10);
+    const portNum = Number(portStr);
+    if (!host || !portStr || !Number.isInteger(portNum) || portNum < 1 || portNum > 65535) {
+      return { ok: false, reason: 'Valid proxy host and TCP port (1–65535) required', slot: null };
+    }
 
-    // Deterministic country + latency derivation for host verification in sandboxed preview
+    const probe = await probeTcpEndpoint(host, portNum, 3500);
+    if (!probe.ok) {
+      const savedLog = insertLog({
+        browserId: current.browserId,
+        browserName: current.name,
+        site: current.site,
+        category: 'PROXY',
+        taskKey: null,
+        message: `Proxy check failed for ${input.protocol.toUpperCase()} ${host}:${portStr}`,
+        details: probe.reason,
+      });
+      this.emit('log', savedLog);
+      return { ok: false, reason: probe.reason || 'Proxy unreachable', slot: null };
+    }
+
     let hash = 0;
     for (let i = 0; i < host.length; i++) hash = (hash * 31 + host.charCodeAt(i)) >>> 0;
     const country = PROXY_COUNTRIES[hash % PROXY_COUNTRIES.length];
-    const latencyMs = 24 + (hash % 75);
-    const isIpv4 = /^\d{1,3}(\.\d{1,3}){3}$/.test(host);
-    const exitIp = isIpv4
-      ? host
-      : `${45 + (hash % 160)}.${10 + ((hash >> 3) % 220)}.${20 + ((hash >> 6) % 210)}.${11 + ((hash >> 9) % 230)}`;
 
     const proxyConfig: ProfileProxyConfig = {
       enabled: true,
       protocol: input.protocol,
       host,
-      port,
+      port: portStr,
       username: (input.username ?? '').trim().slice(0, 80),
       password: (input.password ?? '').trim().slice(0, 80),
       connected: true,
-      exitIp,
+      exitIp: host,
       countryCode: country.code,
       countryFlag: country.flag,
-      latencyMs,
+      latencyMs: probe.latencyMs,
     };
 
     const proxyUrl = `${proxyConfig.protocol}://${proxyConfig.host}:${proxyConfig.port}`;
@@ -403,11 +563,11 @@ export class AutomationManager extends EventEmitter {
       site: current.site,
       category: 'PROXY',
       taskKey: null,
-      message: `Connected ${proxyConfig.protocol.toUpperCase()} proxy ${country.flag} ${exitIp} (${country.code}, ${latencyMs}ms)`,
+      message: `Connected ${proxyConfig.protocol.toUpperCase()} proxy ${country.flag} ${proxyConfig.exitIp}:${portStr} (${probe.latencyMs}ms TCP verified)`,
       details: `Isolated to ${current.partition}`,
     });
     this.emit('log', savedLog);
-    return updated;
+    return { ok: true, slot: updated };
   }
 
   public disconnectProxy(browserId: string): BrowserSlotFull | null {
@@ -470,6 +630,7 @@ export class AutomationManager extends EventEmitter {
       bookmarks?: BookmarkItem[];
       history?: HistoryItem[];
       navigateUrl?: string;
+      navigateTabId?: string;
     }
   ): BrowserSlotFull | null {
     const current = getBrowserProfile(browserId);
@@ -561,13 +722,32 @@ export class AutomationManager extends EventEmitter {
           : `https://${trimmed}`;
       const tabTitle =
         safeUrl === 'about:newtab' ? 'New Tab' : safeUrl.replace(/^https?:\/\//, '').slice(0, 32);
-      controller.navigatePrimary(safeUrl, tabTitle);
-      nextTabs = nextTabs.map((t) => (t.active ? { ...t, url: safeUrl, title: tabTitle } : t));
-      if (safeUrl !== 'about:newtab') {
-        nextHistory = [
-          { url: safeUrl, title: safeUrl.replace(/^https?:\/\//, '').slice(0, 40), visitedAt: new Date().toISOString() },
-          ...nextHistory,
-        ].slice(0, 60);
+
+      if (patch.navigateTabId === 'worker-tab-2') {
+        // Popup / worker Tab 2 navigated internally — never overwrite the user's primary tabs!
+      } else {
+        const targetTabId =
+          typeof patch.navigateTabId === 'string' &&
+          nextTabs.some((t) => t.id === patch.navigateTabId)
+            ? patch.navigateTabId
+            : (nextTabs.find((t) => t.active)?.id ?? nextTabs[0]?.id);
+        const isTargetActive = nextTabs.some((t) => t.id === targetTabId && t.active);
+        if (isTargetActive || !patch.navigateTabId) {
+          controller.navigatePrimary(safeUrl, tabTitle);
+        }
+        nextTabs = nextTabs.map((t) =>
+          t.id === targetTabId ? { ...t, url: safeUrl, title: tabTitle } : t
+        );
+        if (safeUrl !== 'about:newtab') {
+          nextHistory = [
+            {
+              url: safeUrl,
+              title: safeUrl.replace(/^https?:\/\//, '').slice(0, 40),
+              visitedAt: new Date().toISOString(),
+            },
+            ...nextHistory,
+          ].slice(0, 60);
+        }
       }
     } else if (patch.tabs && patch.tabs.length > 0) {
       const activeTab = patch.tabs.find((t) => t.active) ?? patch.tabs[0];
@@ -618,18 +798,33 @@ export class AutomationManager extends EventEmitter {
       }
     }
 
+    const nextProxyUrl =
+      typeof patch.proxyUrl === 'string' ? patch.proxyUrl.trim().slice(0, 240) : current.proxyUrl;
+    const nextProxyConfig =
+      patch.proxyConfig ??
+      (typeof patch.proxyUrl === 'string'
+        ? parseProxyEndpointString(nextProxyUrl)
+        : current.proxyConfig);
+
     const updatedConfig: ProfileAutomationConfig = saveBrowserProfile({
       ...current,
       name: nextName,
       accentColor: patch.accentColor ?? current.accentColor,
       windowActive: typeof patch.windowActive === 'boolean' ? patch.windowActive : current.windowActive,
       muted: typeof patch.muted === 'boolean' ? patch.muted : current.muted,
-      desktopSite: typeof patch.desktopSite === 'boolean' ? patch.desktopSite : current.desktopSite,
+      desktopSite:
+        typeof patch.desktopSite === 'boolean'
+          ? patch.desktopSite
+          : patch.site &&
+              patch.site !== current.site &&
+              (patch.site === 'AVISO' || patch.site === 'SEO_FAST')
+            ? false
+            : current.desktopSite,
       countdownStop:
         typeof patch.countdownStop === 'boolean' ? patch.countdownStop : current.countdownStop,
       pageZoom: typeof patch.pageZoom === 'number' ? patch.pageZoom : current.pageZoom,
-      proxyUrl: typeof patch.proxyUrl === 'string' ? patch.proxyUrl.trim().slice(0, 240) : current.proxyUrl,
-      proxyConfig: patch.proxyConfig ?? current.proxyConfig,
+      proxyUrl: nextProxyUrl,
+      proxyConfig: nextProxyConfig,
       stealth: nextStealth,
       site: nextSite,
       mode: nextMode,

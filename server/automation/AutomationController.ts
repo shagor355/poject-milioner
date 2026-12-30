@@ -92,6 +92,7 @@ export class AutomationController {
   private surfCompletedSinceRefresh = 0;
   private surfRefreshTarget = 4;
   private runToken = 0;
+  private externallyDrivenSurfing = false;
 
   constructor(config: ProfileAutomationConfig, callbacks: ControllerCallbacks) {
     this.config = config;
@@ -170,7 +171,8 @@ export class AutomationController {
         cookieCount: this.cookieCount,
         canGoBack: this.navIndex > 0,
         canGoForward: this.navIndex < this.navHistory.length - 1,
-        runtimeMode: 'WEB_ISOLATED_PROXY',
+        runtimeMode:
+          process.env.ELECTRON_DESKTOP === '1' ? 'ELECTRON_NATIVE' : 'WEB_ISOLATED_PROXY',
       },
       lastWarning: this.lastWarning,
     };
@@ -485,6 +487,7 @@ export class AutomationController {
   private stopInternal(targetState: AutomationState, stepText: string): void {
     this.runToken += 1;
     this.running = false;
+    this.externallyDrivenSurfing = false;
     this.clearTimers();
     this.stopHeartbeat();
     this.closeWorkerTab();
@@ -506,6 +509,7 @@ export class AutomationController {
   }
 
   private restartInternal(): void {
+    this.externallyDrivenSurfing = false;
     this.clearTimers();
     this.closeWorkerTab();
     this.runToken += 1;
@@ -641,12 +645,55 @@ export class AutomationController {
     this.captcha = null;
     this.touchActivity();
 
-    // Dedicated PR Social Surfing workflow (Section 6.1)
+    // In Windows Electron Desktop mode, ALL 6 platforms execute directly inside the profile's live <webview>
+    if (process.env.ELECTRON_DESKTOP === '1') {
+      this.externallyDrivenSurfing = true;
+      this.clearTimers();
+      this.visualFallbackBoxes = [];
+
+      if (site === 'PR_SOCIAL' && taskKey === 'pr_surfing') {
+        this.primaryTabUrl = 'https://pr.social/surf/view?z=360';
+        this.primaryTabTitle = 'PR Social — Surfing';
+        this.currentStep = 'Attaching live PR Social Surfing engine…';
+      } else if (site === 'AVISO') {
+        this.primaryTabUrl =
+          taskKey === 'aviso_surfing'
+            ? 'https://aviso.bz/tasks-surf'
+            : 'https://aviso.bz/tasks-youtube';
+        this.primaryTabTitle =
+          taskKey === 'aviso_surfing' ? 'Aviso — Surfing' : 'Aviso — YouTube Tasks';
+        this.surfing = null;
+        this.currentStep = `Attaching live Aviso (${this.activeTaskLabel}) engine…`;
+      } else if (site === 'SEO_FAST') {
+        this.primaryTabUrl =
+          taskKey === 'seofast_surfing'
+            ? 'https://seo-fast.top/work_serf'
+            : 'https://seo-fast.top/work_youtube';
+        this.primaryTabTitle =
+          taskKey === 'seofast_surfing' ? 'SEO-Fast — Surfing' : 'SEO-Fast — YouTube';
+        this.surfing = null;
+        this.currentStep = `Attaching live SEO-Fast (${this.activeTaskLabel}) engine…`;
+      } else {
+        this.primaryTabUrl = siteDef.entryUrl;
+        this.primaryTabTitle = `${siteDef.name} — Tasks`;
+        this.surfing = null;
+        this.currentStep = `Attaching live ${siteDef.shortName} (${this.activeTaskLabel}) engine…`;
+      }
+
+      this.state = 'SCANNING';
+      this.touchActivity();
+      this.emit();
+      return;
+    }
+
+    // Simulated cloud-preview / headless mode fallback (when not running in Electron Desktop)
     if (site === 'PR_SOCIAL' && taskKey === 'pr_surfing') {
+      this.externallyDrivenSurfing = false;
       this.runPrSocialSurfingCycle(token, settings);
       return;
     }
 
+    this.externallyDrivenSurfing = false;
     this.surfing = null;
 
     if (site === 'PR_SOCIAL') {
@@ -1261,6 +1308,8 @@ export class AutomationController {
    */
   public checkWatchdog(now: number, standardThresholdMs: number): void {
     if (!this.running) return;
+    // In Electron Desktop PR Social Surfing mode, PrSocialSurfEngine runs its own 5s/30s live watchdog.
+    if (this.externallyDrivenSurfing) return;
     if (
       this.state === 'COOLDOWN' ||
       this.state === 'NO_TASK_WAIT' ||
@@ -1351,8 +1400,9 @@ export class AutomationController {
         this.surfing = { ...this.surfing, pageState: 'NO_TASKS' };
       }
       if (useStop) {
-        this.log('ENGINE', '3 empty rounds — entering 2m (120s) Countdown Stop wait');
-        this.enterCountdown('NO_TASK_WAIT', 120, 'Countdown Stop', token);
+        const waitSec = Math.max(5, Math.min(600, Number(settings.noTaskWaitSeconds ?? 120)));
+        this.log('ENGINE', `3 empty rounds — entering ${waitSec}s Countdown Stop wait`);
+        this.enterCountdown('NO_TASK_WAIT', waitSec, 'Countdown Stop', token);
       } else {
         this.log('ENGINE', '3 empty rounds — Countdown Stop OFF, re-checking immediately');
         this.scheduleNextCycle(900);
@@ -1383,6 +1433,329 @@ export class AutomationController {
       this.clearTimers();
       this.runShapeCaptchaAndComplete(token, this.callbacks.getSettings(), 1);
     }
+  }
+
+  /**
+   * Receives live telemetry events from Electron main process engines
+   * (`PrSocialSurfEngine` and `MultiPlatformEngine`).
+   */
+  public applyExternalSurfingEvent(payload: Record<string, unknown>): void {
+    const action = typeof payload.action === 'string' ? payload.action : 'status';
+
+    if (action === 'blocked_ads') {
+      const delta = typeof payload.delta === 'number' && payload.delta > 0 ? Math.round(payload.delta) : 1;
+      this.blockedRequestsCount += delta;
+      this.emit();
+      return;
+    }
+
+    if (typeof payload.taskKey === 'string' && payload.taskKey) {
+      this.activeTaskKey = payload.taskKey;
+      const tDef = getTaskDefinition(this.config.site, payload.taskKey);
+      if (tDef) this.activeTaskLabel = tDef.label;
+    }
+
+    const mergeSurfing = (patch: unknown) => {
+      if (!patch || typeof patch !== 'object') return;
+      const base: SurfingTelemetry = this.surfing ?? {
+        pageState: 'LOADING',
+        completedSinceRefresh: this.surfCompletedSinceRefresh,
+        refreshEvery: this.surfRefreshTarget,
+        quizOpen: false,
+        timerPaused: false,
+        notStarted: false,
+        declaredTaskSec: 0,
+        preCountdownWaitSec: 0,
+        remainingSec: 0,
+        extraWatchSec: 0,
+        pollCheckCount: 0,
+        postWatchVerified: false,
+        skipClicksCount: this.skipClicksCount,
+      };
+      this.surfing = { ...base, ...(patch as Partial<SurfingTelemetry>) };
+    };
+
+    if (!this.running) {
+      if (action === 'close_tab2') {
+        this.closeWorkerTab();
+        this.emit();
+      }
+      return;
+    }
+
+    this.externallyDrivenSurfing = true;
+    this.touchActivity();
+    this.lastWarning = null;
+
+    if (Array.isArray(payload.visualFallbackBoxes)) {
+      this.visualFallbackBoxes = payload.visualFallbackBoxes as VisualDetectionBox[];
+    }
+    if (typeof payload.primaryTabUrl === 'string' && payload.primaryTabUrl) {
+      this.primaryTabUrl = payload.primaryTabUrl;
+    }
+
+    if (action === 'open_tab2') {
+      const url = typeof payload.url === 'string' ? payload.url : 'https://m.youtube.com/';
+      const sourceRaw = payload.source;
+      const source: 'window.open' | 'target_blank' | 'popup' =
+        sourceRaw === 'popup' || sourceRaw === 'target_blank' ? sourceRaw : 'window.open';
+      const targetAction =
+        typeof payload.targetAction === 'string'
+          ? payload.targetAction
+          : `${this.activeTaskLabel || TASK_SITES[this.config.site].shortName} Target`;
+      const workerTotalSec =
+        typeof payload.workerTotalSec === 'number' ? Math.max(0, Math.round(payload.workerTotalSec)) : 0;
+      this.state = 'OPENING_WORKER_TAB';
+      this.workerTab = {
+        isOpen: true,
+        url,
+        title: url.replace(/^https?:\/\//, '').slice(0, 42) || 'Tab 2',
+        interceptSource: source,
+        targetAction,
+        requiredCommentText:
+          typeof payload.requiredCommentText === 'string' ? payload.requiredCommentText : undefined,
+        videoMutedAutoplay: true,
+        videoTimerRemainingSec: workerTotalSec,
+        videoTimerTotalSec: workerTotalSec,
+        extraWatchSec: 0,
+        lastTouchPoint: null,
+      };
+      this.currentStep = `Opened Tab 2 · ${targetAction}`;
+      this.log(
+        'WORKER_TAB',
+        `${TASK_SITES[this.config.site].shortName} opened Tab 2 inside ${this.config.partition}`,
+        url
+      );
+      this.emit();
+      return;
+    }
+
+    if (action === 'close_tab2') {
+      this.closeWorkerTab();
+      this.emit();
+      return;
+    }
+
+    if (action === 'visual_fallback') {
+      this.log(
+        'VISUAL_FALLBACK',
+        typeof payload.message === 'string'
+          ? payload.message
+          : `capturePage() visual scan matched ${this.visualFallbackBoxes.length} target(s)`,
+        this.visualFallbackBoxes.map((b) => `${b.kind}:${b.label}`).join(' | ') || undefined
+      );
+      this.emit();
+      return;
+    }
+
+    if (action === 'login_required') {
+      const prevState = this.state;
+      const siteDef = TASK_SITES[this.config.site];
+      const msg =
+        typeof payload.currentStep === 'string' && payload.currentStep
+          ? payload.currentStep
+          : `Please sign in to ${siteDef.name}…`;
+      this.closeWorkerTab();
+      this.captcha = null;
+      this.state = 'LOGIN_REQUIRED';
+      this.currentStep = msg;
+      this.lastWarning = msg;
+      if (prevState !== 'LOGIN_REQUIRED') {
+        this.log('LOGIN_WALL', msg, `Sign in on Tab 1 (${this.config.partition}) to resume`);
+      }
+      this.emit();
+      return;
+    }
+
+    if (action === 'cooldown') {
+      const sec = typeof payload.seconds === 'number' ? Math.max(0, Math.round(payload.seconds)) : 45;
+      const reason = typeof payload.reason === 'string' ? payload.reason : 'Platform cooldown';
+      this.closeWorkerTab();
+      this.state = 'COOLDOWN';
+      this.countdownSeconds = sec;
+      this.countdownReason = reason;
+      this.currentStep =
+        typeof payload.currentStep === 'string' ? payload.currentStep : `${reason} (${sec}s)`;
+      this.log('COOLDOWN', `${reason} (${sec}s)`);
+      this.emit();
+      return;
+    }
+
+    if (action === 'countdown') {
+      const sec = typeof payload.seconds === 'number' ? Math.max(0, Math.round(payload.seconds)) : 0;
+      const reason = typeof payload.reason === 'string' ? payload.reason : 'No tasks available';
+      this.closeWorkerTab();
+      this.state = 'NO_TASK_WAIT';
+      this.countdownSeconds = sec;
+      this.countdownReason = reason;
+      this.currentStep =
+        typeof payload.currentStep === 'string' ? payload.currentStep : `${reason} (${sec}s)`;
+      if (this.config.site === 'PR_SOCIAL' && this.activeTaskKey === 'pr_surfing') {
+        mergeSurfing({ pageState: 'NO_TASKS' });
+      }
+      this.emit();
+      return;
+    }
+
+    if (action === 'captcha') {
+      this.closeWorkerTab();
+      this.state = 'SOLVING_CAPTCHA';
+      if (payload.captcha && typeof payload.captcha === 'object') {
+        const cap = payload.captcha as CaptchaSolveTelemetry;
+        this.captcha = cap;
+        if (typeof payload.currentStep === 'string') {
+          this.currentStep = payload.currentStep;
+        }
+        mergeSurfing({ pageState: 'QUIZ_OPEN', quizOpen: true });
+        if (cap.decision === 'VERIFIED_TAP') {
+          this.log(
+            'CAPTCHA',
+            `5-Tech Shape Quiz verified (${cap.matchPercent}%, ${cap.consensusVotes}/${cap.totalVoters}) at (${cap.tapX},${cap.tapY})`,
+            `IoU=${cap.metrics.softIoU.toFixed(2)} Chamfer=${cap.metrics.chamferScore.toFixed(2)} HuPolar=${cap.metrics.huPolarScore.toFixed(2)}`
+          );
+        } else if (cap.decision === 'NEW_PICTURE_ZERO_GUESS') {
+          this.log(
+            'CAPTCHA',
+            `Zero-Guess rejected (${cap.matchPercent}%, ${cap.consensusVotes}/${cap.totalVoters}) — clicking "New picture" (${cap.attempt}/${cap.maxAttempts})`
+          );
+        }
+      }
+      this.emit();
+      return;
+    }
+
+    if (action === 'task_skipped') {
+      this.closeWorkerTab();
+      this.captcha = null;
+      const taskKey = typeof payload.taskKey === 'string' ? payload.taskKey : this.activeTaskKey ?? 'pr_surfing';
+      if (typeof payload.skipClicksCount === 'number') {
+        this.skipClicksCount = payload.skipClicksCount;
+      } else {
+        this.skipClicksCount += 1;
+      }
+      const updated = this.callbacks.onTaskSkipped(this.config.browserId, taskKey);
+      if (updated) this.config = updated;
+      const msg =
+        typeof payload.currentStep === 'string'
+          ? payload.currentStep
+          : 'Timer paused — clicked Skip (>| left of Flag)';
+      this.state = 'SCANNING';
+      this.currentStep = msg;
+      if (taskKey === 'pr_surfing') {
+        mergeSurfing({
+          pageState: 'TIMER_PAUSED',
+          timerPaused: true,
+          skipClicksCount: this.skipClicksCount,
+        });
+      }
+      this.log(
+        'SKIP',
+        msg,
+        typeof payload.cx === 'number' && typeof payload.cy === 'number'
+          ? `Native tap (${payload.cx}, ${payload.cy})`
+          : undefined
+      );
+      this.emit();
+      return;
+    }
+
+    if (action === 'task_completed') {
+      this.closeWorkerTab();
+      this.captcha = null;
+      this.countdownSeconds = 0;
+      this.countdownReason = null;
+      this.visualFallbackBoxes = [];
+      const taskKey =
+        typeof payload.taskKey === 'string' && payload.taskKey
+          ? payload.taskKey
+          : this.activeTaskKey ?? 'pr_surfing';
+      const taskLabel = getTaskDefinition(this.config.site, taskKey)?.label ?? this.activeTaskLabel ?? taskKey;
+      const updated = this.callbacks.onTaskCompleted(this.config.browserId, taskKey);
+      if (updated) this.config = updated;
+      if (typeof payload.completedSinceRefresh === 'number') {
+        this.surfCompletedSinceRefresh = payload.completedSinceRefresh;
+      }
+      if (typeof payload.refreshEvery === 'number') {
+        this.surfRefreshTarget = payload.refreshEvery;
+      }
+      if (taskKey === 'pr_surfing') {
+        mergeSurfing({
+          quizOpen: false,
+          completedSinceRefresh: this.surfCompletedSinceRefresh,
+          refreshEvery: this.surfRefreshTarget,
+        });
+      }
+      this.state = 'SETTLING';
+      this.lastWarning = null;
+      this.currentStep =
+        typeof payload.currentStep === 'string'
+          ? payload.currentStep
+          : `${taskLabel} ✓#${this.config.sessionCompleted}`;
+      this.log(
+        'COMPLETION',
+        `Verified ${taskLabel} on ${TASK_SITES[this.config.site].name} (Session #${this.config.sessionCompleted})`,
+        payload.willRefresh ? 'Periodic refresh queued on /surf/view?z=360' : undefined
+      );
+      this.emit();
+      return;
+    }
+
+    if (action === 'watchdog_recovery') {
+      this.closeWorkerTab();
+      this.captcha = null;
+      this.countdownSeconds = 0;
+      this.countdownReason = null;
+      this.watchdogRecoveries += 1;
+      const reason =
+        typeof payload.reason === 'string' ? payload.reason : '30s stall/error recovery';
+      this.state = 'RECOVERING';
+      this.currentStep =
+        typeof payload.currentStep === 'string' ? payload.currentStep : `Recovering (${reason})…`;
+      this.log('WATCHDOG', `Auto-recovery #${this.watchdogRecoveries}: ${reason}`);
+      this.emit();
+      return;
+    }
+
+    if (action === 'log' && typeof payload.message === 'string') {
+      const cat = typeof payload.category === 'string' ? (payload.category as LogCategory) : 'ENGINE';
+      if (typeof payload.warning === 'string') {
+        this.lastWarning = payload.warning || null;
+      }
+      this.log(cat, payload.message, typeof payload.details === 'string' ? payload.details : undefined);
+      this.emit();
+      return;
+    }
+
+    // Default 'status' update
+    if (typeof payload.state === 'string' && !(this.running && payload.state === 'STOPPED')) {
+      this.state = payload.state as AutomationState;
+    }
+    if (typeof payload.currentStep === 'string' && !(this.running && payload.state === 'STOPPED')) {
+      this.currentStep = payload.currentStep;
+    }
+    if (typeof payload.workerRemainingSec === 'number') {
+      this.workerTab = {
+        ...this.workerTab,
+        videoTimerRemainingSec: payload.workerRemainingSec,
+        videoTimerTotalSec:
+          typeof payload.workerTotalSec === 'number'
+            ? payload.workerTotalSec
+            : this.workerTab.videoTimerTotalSec || payload.workerRemainingSec,
+        extraWatchSec:
+          typeof payload.extraWatchSec === 'number'
+            ? payload.extraWatchSec
+            : this.workerTab.extraWatchSec,
+      };
+    }
+    if (this.state !== 'NO_TASK_WAIT' && this.state !== 'COOLDOWN') {
+      this.countdownSeconds = 0;
+      this.countdownReason = null;
+    }
+    if (this.state !== 'SOLVING_CAPTCHA') {
+      this.captcha = null;
+    }
+    mergeSurfing(payload.surfing);
+    this.emit();
   }
 
   public destroy(): void {

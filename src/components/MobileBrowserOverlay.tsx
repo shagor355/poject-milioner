@@ -18,15 +18,16 @@ const DEFAULT_SPEED_DIALS: Array<{
   badge: string;
   color: string;
 }> = [
-  { label: 'PR Social', url: 'https://pr.social/tasks', badge: 'PR', color: '#8B5CF6' },
+  { label: 'Google', url: 'https://www.google.com/', badge: 'G', color: '#38BDF8' },
+  { label: 'Gmail', url: 'https://mail.google.com/', badge: 'GM', color: '#EA4335' },
   { label: 'YouTube', url: 'https://m.youtube.com/', badge: 'YT', color: '#EF4444' },
   { label: 'Instagram', url: 'https://www.instagram.com/', badge: 'IG', color: '#EC4899' },
+  { label: 'VK', url: 'https://m.vk.com/', badge: 'VK', color: '#2787F5' },
   { label: 'Facebook', url: 'https://m.facebook.com/', badge: 'FB', color: '#3B82F6' },
-  { label: 'Google', url: 'https://www.google.com/', badge: 'G', color: '#38BDF8' },
-  { label: 'DuckDuckGo', url: 'https://html.duckduckgo.com/html/', badge: 'DDG', color: '#F59E0B' },
+  { label: 'PR Social', url: 'https://pr.social/tasks', badge: 'PR', color: '#8B5CF6' },
   { label: 'Aviso', url: 'https://aviso.bz/tasks-surf', badge: 'AV', color: '#FB7185' },
   { label: 'SEO-Fast', url: 'https://seo-fast.top/work_serf', badge: 'SF', color: '#06B6D4' },
-  { label: 'VKTarget', url: 'https://vktarget.ru/list/', badge: 'VK', color: '#60A5FA' },
+  { label: 'VKTarget', url: 'https://vktarget.ru/list/', badge: 'VKT', color: '#60A5FA' },
 ];
 
 interface MobileNewTabPageProps {
@@ -76,7 +77,7 @@ export const MobileNewTabPage: React.FC<MobileNewTabPageProps> = ({
     setAddingShortcut(false);
   };
 
-  const shortcuts = compact ? DEFAULT_SPEED_DIALS.slice(0, 6) : DEFAULT_SPEED_DIALS;
+  const shortcuts = compact ? DEFAULT_SPEED_DIALS.slice(0, 9) : DEFAULT_SPEED_DIALS;
 
   return (
     <div

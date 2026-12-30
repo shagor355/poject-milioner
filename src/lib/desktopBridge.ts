@@ -1,4 +1,10 @@
-import type { GlobalSettings, ProfileAutomationConfig } from '../../shared/types.ts';
+import type {
+  BrowserSlotFull,
+  DeviceStealthProfile,
+  GlobalSettings,
+  ProfileAutomationConfig,
+  TaskSite,
+} from '../../shared/types.ts';
 
 export interface DesktopInfo {
   isElectron: boolean;
@@ -11,6 +17,8 @@ export interface DesktopInfo {
 export interface DesktopPartitionPayload {
   partition: string;
   browserId: string;
+  site?: TaskSite;
+  stealth?: DeviceStealthProfile;
   userAgent: string;
   desktopSite: boolean;
   adBlockerEnabled: boolean;
@@ -31,6 +39,44 @@ export interface DesktopBridgeApi {
   clearPartitionCache: (partition: string) => Promise<{ ok: boolean }>;
   onWebviewPopup: (
     cb: (data: { browserId: string; url: string; source: 'window.open' | 'target_blank' | 'popup' }) => void
+  ) => () => void;
+  registerWebview?: (payload: {
+    browserId: string;
+    tabKey: string;
+    webContentsId: number;
+    isPrimary?: boolean;
+  }) => Promise<{ ok: boolean }>;
+  unregisterWebview?: (payload: {
+    browserId: string;
+    tabKey: string;
+    webContentsId?: number;
+  }) => Promise<{ ok: boolean }>;
+  syncSurfingAutomation?: (payload: {
+    slots: BrowserSlotFull[];
+    settings: GlobalSettings | null;
+  }) => Promise<{ ok: boolean }>;
+  findInPage?: (payload: {
+    browserId: string;
+    query: string;
+    forward?: boolean;
+    findNext?: boolean;
+  }) => Promise<{ activeMatchOrdinal: number; matches: number }>;
+  stopFindInPage?: (browserId: string) => Promise<{ ok: boolean }>;
+  openAuthWindow?: (payload: {
+    browserId: string;
+    partition: string;
+    url: string;
+  }) => Promise<{ ok: boolean; reused?: boolean; error?: string }>;
+  syncChromeCookies?: (payload: {
+    browserId: string;
+    partition: string;
+    watch?: boolean;
+  }) => Promise<{ ok: boolean; syncedCount: number; hasInstagramAuth: boolean }>;
+  onAuthWindowDone?: (
+    cb: (data: { browserId: string; url: string; loggedIn: boolean; cloudflareCleared?: boolean }) => void
+  ) => () => void;
+  onChromeCookiesSynced?: (
+    cb: (data: { browserId: string; syncedCount: number; hasInstagramAuth: boolean }) => void
   ) => () => void;
 }
 
@@ -66,6 +112,8 @@ export async function syncPartitionToElectron(
     .configurePartition({
       partition: config.partition,
       browserId: config.browserId,
+      site: config.site,
+      stealth: config.stealth,
       userAgent: ua,
       desktopSite: config.desktopSite,
       adBlockerEnabled: settings?.adBlockerEnabled ?? true,
@@ -83,4 +131,12 @@ export async function syncPartitionToElectron(
 export async function clearElectronPartitionCache(partition: string): Promise<void> {
   if (!isElectronDesktop() || !window.desktopBridge) return;
   await window.desktopBridge.clearPartitionCache(partition).catch(() => {});
+}
+
+export async function syncSurfingToElectron(
+  slots: BrowserSlotFull[],
+  settings: GlobalSettings | null
+): Promise<void> {
+  if (!isElectronDesktop() || !window.desktopBridge?.syncSurfingAutomation) return;
+  await window.desktopBridge.syncSurfingAutomation({ slots, settings }).catch(() => {});
 }

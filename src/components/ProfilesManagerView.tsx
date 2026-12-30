@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import {
   Activity,
+  Check,
   Copy,
   Cpu,
   Edit3,
@@ -23,12 +24,27 @@ import {
 import { TASK_SITES } from '../../shared/platforms.ts';
 import type { BrowserSlotFull, GlobalSettings, SystemStats } from '../../shared/types.ts';
 
+function computeFpTag(seed: string): string {
+  let h = 2166136261;
+  for (let i = 0; i < seed.length; i++) {
+    h ^= seed.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return `FP-${(h >>> 0).toString(16).toUpperCase().padStart(8, '0')}`;
+}
+
 interface ProfilesManagerViewProps {
   slots: BrowserSlotFull[];
   settings: GlobalSettings;
   systemStats: SystemStats | null;
+  selectedIds: string[];
+  onToggleSelect: (browserId: string) => void;
+  onSelectAll: () => void;
+  onClearSelection: () => void;
+  onDeleteSelected: (browserIds: string[]) => Promise<void>;
   onOpenCreateModal: () => void;
   onQuickBatchCreate: (count: number) => Promise<void>;
+  onRestoreDefaults?: () => Promise<void>;
   onEditProfile: (browserId: string) => void;
   onOpenProxyModal: (browserId: string) => void;
   onCloneProfile: (browserId: string) => Promise<void>;
@@ -49,8 +65,14 @@ export const ProfilesManagerView: React.FC<ProfilesManagerViewProps> = ({
   slots,
   settings,
   systemStats,
+  selectedIds,
+  onToggleSelect,
+  onSelectAll,
+  onClearSelection,
+  onDeleteSelected,
   onOpenCreateModal,
   onQuickBatchCreate,
+  onRestoreDefaults,
   onEditProfile,
   onOpenProxyModal,
   onCloneProfile,
@@ -69,6 +91,10 @@ export const ProfilesManagerView: React.FC<ProfilesManagerViewProps> = ({
   const [busyId, setBusyId] = useState<string | null>(null);
   const [batchBusy, setBatchBusy] = useState(false);
   const [confirmDeleteSlot, setConfirmDeleteSlot] = useState<BrowserSlotFull | null>(null);
+  const [confirmBulkDeleteOpen, setConfirmBulkDeleteOpen] = useState(false);
+
+  const selectedSet = new Set(selectedIds);
+  const allMarked = slots.length > 0 && slots.every((s) => selectedSet.has(s.config.browserId));
 
   const activeWindowsCount = slots.filter((s) => s.config.windowActive).length;
   const runningAutoCount = slots.filter((s) => s.runtime.running).length;
@@ -94,14 +120,14 @@ export const ProfilesManagerView: React.FC<ProfilesManagerViewProps> = ({
   return (
     <div className="space-y-4">
       {/* MULTI-PROFILE HUB & LAUNCHPAD HEADER */}
-      <div className="rounded-2xl bg-[#0C111C] border border-[#283754] overflow-hidden">
-        <div className="profile-header-neon px-5 py-4 border-b border-[#1D2940] flex flex-wrap items-center justify-between gap-3">
+      <div className="rounded-2xl bg-[#0B101C] border border-[#222D45] overflow-hidden">
+        <div className="profile-header-neon px-5 py-4 border-b border-[#192236] flex flex-wrap items-center justify-between gap-3">
           <div>
             <div className="flex items-center gap-2.5">
               <h2 className="font-display text-base font-bold text-[#F8FAFC]">
                 Multi-Profile Hub &amp; Launchpad
               </h2>
-              <span className="px-2 py-0.5 rounded-md bg-[#081324] border border-[#283754] font-mono text-[11px] text-[#00E5FF] tabular-nums">
+              <span className="px-2 py-0.5 rounded-md bg-[#091124] border border-[#222D45] font-mono text-[11px] text-[#00E5FF] tabular-nums">
                 {activeWindowsCount}/{slots.length} active · {runningAutoCount} auto on
               </span>
             </div>
@@ -116,7 +142,7 @@ export const ProfilesManagerView: React.FC<ProfilesManagerViewProps> = ({
               type="button"
               disabled={batchBusy}
               onClick={onOpenCreateModal}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-extrabold text-[#070A11] bg-gradient-to-r from-[#38BDF8] to-[#00F5B8] hover:brightness-110 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-extrabold text-[#060911] bg-gradient-to-r from-[#38BDF8] to-[#00F5B8] hover:brightness-110 cursor-pointer"
             >
               <Plus className="w-4 h-4" />
               New Profile
@@ -126,12 +152,44 @@ export const ProfilesManagerView: React.FC<ProfilesManagerViewProps> = ({
                 key={n}
                 type="button"
                 disabled={batchBusy}
-                onClick={() => runBatch(() => onQuickBatchCreate(n))}
-                className="px-2.5 py-2 rounded-xl text-xs font-mono font-bold bg-[#131B2B] hover:bg-[#1A253A] text-[#38BDF8] border border-[#283754] cursor-pointer"
+                onClick={() => void runBatch(() => onQuickBatchCreate(n))}
+                className="px-2.5 py-2 rounded-xl text-xs font-mono font-bold bg-[#111828] hover:bg-[#1A2338] text-[#38BDF8] border border-[#222D45] cursor-pointer"
               >
                 +{n} Slots
               </button>
             ))}
+            {onRestoreDefaults && (
+              <button
+                type="button"
+                disabled={batchBusy}
+                onClick={() => void runBatch(onRestoreDefaults)}
+                className="px-2.5 py-2 rounded-xl text-xs font-mono font-bold bg-[#111828] hover:bg-[#1A2338] text-[#00F5B8] border border-[#00F5B8]/40 cursor-pointer"
+                title="Restore missing slots from the 20 starter mobile profiles"
+              >
+                Load 20 Defaults
+              </button>
+            )}
+            {selectedIds.length > 0 && (
+              <>
+                <button
+                  type="button"
+                  disabled={batchBusy}
+                  onClick={onClearSelection}
+                  className="px-2.5 py-2 rounded-xl text-xs font-semibold bg-[#111828] hover:bg-[#1A2338] text-[#CBD5E1] border border-[#222D45] cursor-pointer"
+                >
+                  Clear ({selectedIds.length})
+                </button>
+                <button
+                  type="button"
+                  disabled={batchBusy}
+                  onClick={() => setConfirmBulkDeleteOpen(true)}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-[#FF3B5C] hover:bg-[#FB7185] text-white cursor-pointer"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  Delete Marked ({selectedIds.length})
+                </button>
+              </>
+            )}
           </div>
         </div>
 
@@ -160,42 +218,39 @@ export const ProfilesManagerView: React.FC<ProfilesManagerViewProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {/* RAM · CPU · Net HUD Switch */}
             <button
               type="button"
-              onClick={() => onUpdateSettings({ showSystemHud: !settings.showSystemHud })}
+              onClick={() => void onUpdateSettings({ showSystemHud: !settings.showSystemHud })}
               className={`px-3 py-1.5 rounded-lg text-[11px] font-semibold border cursor-pointer transition-colors ${
                 settings.showSystemHud
                   ? 'bg-[#38BDF8]/15 border-[#38BDF8]/60 text-[#38BDF8]'
-                  : 'bg-[#131B2B] border-[#283754] text-[#94A3B8]'
+                  : 'bg-[#111828] border-[#222D45] text-[#94A3B8]'
               }`}
             >
               RAM·CPU·Net HUD: {settings.showSystemHud ? 'ON' : 'OFF'}
             </button>
 
-            {/* Background Keep-Alive Switch */}
             <button
               type="button"
               onClick={() =>
-                onUpdateSettings({ backgroundKeepAlive: !settings.backgroundKeepAlive })
+                void onUpdateSettings({ backgroundKeepAlive: !settings.backgroundKeepAlive })
               }
               className={`px-3 py-1.5 rounded-lg text-[11px] font-semibold border cursor-pointer transition-colors ${
                 settings.backgroundKeepAlive
                   ? 'bg-[#00F5B8]/15 border-[#00F5B8]/60 text-[#00F5B8]'
-                  : 'bg-[#131B2B] border-[#283754] text-[#94A3B8]'
+                  : 'bg-[#111828] border-[#222D45] text-[#94A3B8]'
               }`}
             >
-              Background Keep-Alive: {settings.backgroundKeepAlive ? 'ON' : 'OFF'}
+              Background Active: {settings.backgroundKeepAlive ? 'ON' : 'OFF'}
             </button>
 
-            <span className="h-5 w-px bg-[#283754] hidden sm:inline-block" />
+            <span className="h-5 w-px bg-[#222D45] hidden sm:inline-block" />
 
-            {/* Launchpad Fleet Buttons */}
             <button
               type="button"
               disabled={batchBusy}
-              onClick={() => runBatch(onStartAllWindows)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-[#131B2B] hover:bg-[#1A253A] text-[#38BDF8] border border-[#38BDF8]/40 cursor-pointer"
+              onClick={() => void runBatch(onStartAllWindows)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-[#111828] hover:bg-[#1A2338] text-[#38BDF8] border border-[#38BDF8]/40 cursor-pointer"
             >
               <Power className="w-3.5 h-3.5" />
               Start All Windows
@@ -203,52 +258,93 @@ export const ProfilesManagerView: React.FC<ProfilesManagerViewProps> = ({
             <button
               type="button"
               disabled={batchBusy}
-              onClick={() => runBatch(onStartAllAutomation)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-[#10D97B] hover:bg-[#5CF2A8] text-[#070A11] cursor-pointer"
+              onClick={() => void runBatch(onStartAllAutomation)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-[#10D97B] hover:bg-[#5CF2A8] text-[#060911] cursor-pointer"
             >
               <Zap className="w-3.5 h-3.5" />
-              Start All Auto
+              Auto All
             </button>
             <button
               type="button"
               disabled={batchBusy}
-              onClick={() => runBatch(onStopAllAutomation)}
+              onClick={() => void runBatch(onStopAllAutomation)}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-[#FF3B5C] hover:bg-[#FB7185] text-white cursor-pointer"
             >
               <Square className="w-3 h-3 fill-current" />
-              Stop All Auto
+              Stop Auto
             </button>
           </div>
         </div>
       </div>
 
       {/* FULL ISOLATED PROFILES LIST */}
-      <div className="rounded-2xl bg-[#0C111C] border border-[#283754] overflow-hidden">
+      <div className="rounded-2xl bg-[#0B101C] border border-[#222D45] overflow-hidden">
         <div className="overflow-x-auto max-h-[65vh] overflow-y-auto">
           <table className="w-full text-left border-collapse">
-            <thead className="sticky top-0 bg-[#131B2B] z-10 border-b border-[#283754]">
+            <thead className="sticky top-0 bg-[#111828] z-10 border-b border-[#222D45]">
               <tr className="text-[11px] font-mono text-[#94A3B8]">
-                <th className="py-3 px-4 font-semibold">Profile &amp; Device Specs</th>
+                <th className="py-3 pl-4 pr-2 w-10">
+                  <button
+                    type="button"
+                    onClick={() => (allMarked ? onClearSelection() : onSelectAll())}
+                    title={allMarked ? 'Unmark all profiles' : 'Mark all profiles'}
+                    aria-label={allMarked ? 'Unmark all profiles' : 'Mark all profiles'}
+                    className={`w-4 h-4 rounded flex items-center justify-center border transition-colors cursor-pointer ${
+                      allMarked
+                        ? 'bg-[#38BDF8] border-[#38BDF8] text-[#060911]'
+                        : 'bg-[#060911] border-[#334155] text-transparent hover:border-[#38BDF8]'
+                    }`}
+                  >
+                    <Check className="w-3 h-3 stroke-[3]" />
+                  </button>
+                </th>
+                <th className="py-3 px-3 font-semibold">Profile &amp; Fingerprint</th>
                 <th className="py-3 px-3 font-semibold">Site &amp; Status</th>
                 <th className="py-3 px-3 font-semibold">Proxy</th>
                 <th className="py-3 px-3 font-semibold">Safety Lock</th>
                 <th className="py-3 px-4 font-semibold text-right">Quick Controls</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#1D2940] text-xs">
+            <tbody className="divide-y divide-[#192236] text-xs">
               {slots.map((slot) => {
                 const { config, runtime } = slot;
                 const siteDef = TASK_SITES[config.site];
                 const isBusy = busyId === config.browserId;
-                const proxyOn = config.proxyConfig?.connected && config.proxyConfig?.exitIp;
+                const isMarked = selectedSet.has(config.browserId);
+                const proxyOn = Boolean(
+                  config.proxyConfig?.enabled &&
+                    config.proxyConfig?.connected &&
+                    config.proxyConfig?.host?.trim() &&
+                    config.proxyConfig?.exitIp?.trim()
+                );
+                const fpTag = computeFpTag(
+                  `${config.partition}:${config.stealth.deviceModel}:${config.stealth.buildCode}`
+                );
 
                 return (
                   <tr
                     key={config.browserId}
-                    className="hover:bg-[#131B2B]/65 transition-colors"
+                    className={`transition-colors ${
+                      isMarked ? 'bg-[#38BDF8]/10 hover:bg-[#38BDF8]/15' : 'hover:bg-[#111828]/70'
+                    }`}
                   >
-                    <td className="py-3 px-4">
-                      <div className="flex items-center gap-2">
+                    <td className="py-3 pl-4 pr-2">
+                      <button
+                        type="button"
+                        onClick={() => onToggleSelect(config.browserId)}
+                        title={isMarked ? 'Unmark profile' : 'Mark profile'}
+                        aria-label={isMarked ? `Unmark ${config.name}` : `Mark ${config.name}`}
+                        className={`w-4 h-4 rounded flex items-center justify-center border transition-colors cursor-pointer ${
+                          isMarked
+                            ? 'bg-[#38BDF8] border-[#38BDF8] text-[#060911]'
+                            : 'bg-[#060911] border-[#334155] text-transparent hover:border-[#38BDF8]'
+                        }`}
+                      >
+                        <Check className="w-3 h-3 stroke-[3]" />
+                      </button>
+                    </td>
+                    <td className="py-3 px-3">
+                      <div className="flex items-center gap-2 flex-wrap">
                         <span
                           className="w-2.5 h-2.5 rounded-full shrink-0"
                           style={{
@@ -262,12 +358,12 @@ export const ProfilesManagerView: React.FC<ProfilesManagerViewProps> = ({
                         <span className="font-mono font-bold text-[#F8FAFC]">
                           P{config.slotNumber} · {config.name}
                         </span>
-                        <span className="text-[10px] font-mono text-[#64748B]">
-                          ({config.partition})
+                        <span className="px-1.5 py-0.5 rounded bg-[#091124] border border-[#222D45] text-[9.5px] font-mono text-[#00E5FF]">
+                          {fpTag}
                         </span>
                       </div>
                       <div className="text-[11px] font-mono text-[#94A3B8] mt-0.5 pl-4">
-                        {config.stealth.deviceModel} · Android {config.stealth.androidVersion} ·{' '}
+                        {config.stealth.deviceModel} · OS {config.stealth.androidVersion} ·{' '}
                         {config.stealth.ramGb}GB · {config.stealth.viewportWidth}×
                         {config.stealth.viewportHeight}
                       </div>
@@ -300,7 +396,7 @@ export const ProfilesManagerView: React.FC<ProfilesManagerViewProps> = ({
                         className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-mono border cursor-pointer ${
                           proxyOn
                             ? 'lock-surface-green text-[#5CF2A8]'
-                            : 'bg-[#131B2B] border-[#283754] text-[#94A3B8] hover:border-[#38BDF8]'
+                            : 'bg-[#111828] border-[#222D45] text-[#94A3B8] hover:border-[#38BDF8]'
                         }`}
                       >
                         <Globe className="w-3 h-3" />
@@ -315,7 +411,7 @@ export const ProfilesManagerView: React.FC<ProfilesManagerViewProps> = ({
                         type="button"
                         disabled={isBusy}
                         onClick={() =>
-                          runSlot(config.browserId, () =>
+                          void runSlot(config.browserId, () =>
                             onToggleMasterLock(config.browserId, !config.automationLocked)
                           )
                         }
@@ -341,12 +437,11 @@ export const ProfilesManagerView: React.FC<ProfilesManagerViewProps> = ({
 
                     <td className="py-3 px-4">
                       <div className="flex items-center justify-end gap-1">
-                        {/* Window Start/Stop */}
                         <button
                           type="button"
                           disabled={isBusy}
                           onClick={() =>
-                            runSlot(config.browserId, () =>
+                            void runSlot(config.browserId, () =>
                               onUpdateProfile(config.browserId, {
                                 windowActive: !config.windowActive,
                               })
@@ -356,19 +451,18 @@ export const ProfilesManagerView: React.FC<ProfilesManagerViewProps> = ({
                           className={`p-1.5 rounded-lg border cursor-pointer ${
                             config.windowActive
                               ? 'bg-[#0A2E20] border-[#10D97B]/50 text-[#10D97B]'
-                              : 'bg-[#131B2B] border-[#283754] text-[#64748B]'
+                              : 'bg-[#111828] border-[#222D45] text-[#64748B]'
                           }`}
                         >
                           <Power className="w-3.5 h-3.5" />
                         </button>
 
-                        {/* Play / Stop Automation */}
                         {!runtime.running ? (
                           <button
                             type="button"
                             disabled={isBusy || config.automationLocked || !config.windowActive}
                             onClick={() =>
-                              runSlot(config.browserId, () => onStartBrowser(config.browserId))
+                              void runSlot(config.browserId, () => onStartBrowser(config.browserId))
                             }
                             title="Start Automation"
                             className="p-1.5 rounded-lg bg-[#00F5B8]/15 border border-[#00F5B8]/50 text-[#00F5B8] disabled:opacity-35 cursor-pointer"
@@ -380,7 +474,7 @@ export const ProfilesManagerView: React.FC<ProfilesManagerViewProps> = ({
                             type="button"
                             disabled={isBusy}
                             onClick={() =>
-                              runSlot(config.browserId, () => onStopBrowser(config.browserId))
+                              void runSlot(config.browserId, () => onStopBrowser(config.browserId))
                             }
                             title="Stop Automation"
                             className="p-1.5 rounded-lg bg-[#FF3B5C]/20 border border-[#FF3B5C]/60 text-[#FF3B5C] cursor-pointer"
@@ -389,44 +483,40 @@ export const ProfilesManagerView: React.FC<ProfilesManagerViewProps> = ({
                           </button>
                         )}
 
-                        {/* Automation Hub */}
                         <button
                           type="button"
                           onClick={() => onOpenHub(config.browserId)}
                           title="Automation Controls Hub"
-                          className="p-1.5 rounded-lg bg-[#131B2B] border border-[#283754] text-[#38BDF8] hover:border-[#38BDF8] cursor-pointer"
+                          className="p-1.5 rounded-lg bg-[#111828] border border-[#222D45] text-[#38BDF8] hover:border-[#38BDF8] cursor-pointer"
                         >
                           <SlidersHorizontal className="w-3.5 h-3.5" />
                         </button>
 
-                        {/* Zoom Fullscreen */}
                         <button
                           type="button"
                           onClick={() => onOpenFullView(config.browserId)}
                           title="Zoom Fullscreen"
-                          className="p-1.5 rounded-lg bg-[#131B2B] border border-[#283754] text-[#F8FAFC] hover:border-[#38BDF8] cursor-pointer"
+                          className="p-1.5 rounded-lg bg-[#111828] border border-[#222D45] text-[#F8FAFC] hover:border-[#38BDF8] cursor-pointer"
                         >
                           <Maximize2 className="w-3.5 h-3.5" />
                         </button>
 
-                        {/* Edit Mobile Details */}
                         <button
                           type="button"
                           onClick={() => onEditProfile(config.browserId)}
                           title="Edit Mobile Details"
-                          className="p-1.5 rounded-lg bg-[#131B2B] border border-[#283754] text-[#F59E0B] hover:border-[#F59E0B] cursor-pointer"
+                          className="p-1.5 rounded-lg bg-[#111828] border border-[#222D45] text-[#F59E0B] hover:border-[#F59E0B] cursor-pointer"
                         >
                           <Edit3 className="w-3.5 h-3.5" />
                         </button>
 
-                        {/* Mute / Unmute */}
                         <button
                           type="button"
                           onClick={() =>
-                            onUpdateProfile(config.browserId, { muted: !config.muted })
+                            void onUpdateProfile(config.browserId, { muted: !config.muted })
                           }
                           title={config.muted ? 'Unmute Audio' : 'Mute Audio'}
-                          className={`p-1.5 rounded-lg bg-[#131B2B] border border-[#283754] cursor-pointer ${
+                          className={`p-1.5 rounded-lg bg-[#111828] border border-[#222D45] cursor-pointer ${
                             config.muted ? 'text-[#F59E0B]' : 'text-[#94A3B8] hover:text-white'
                           }`}
                         >
@@ -437,40 +527,37 @@ export const ProfilesManagerView: React.FC<ProfilesManagerViewProps> = ({
                           )}
                         </button>
 
-                        {/* Refresh */}
                         <button
                           type="button"
                           onClick={() =>
-                            onUpdateProfile(config.browserId, {
+                            void onUpdateProfile(config.browserId, {
                               navigateUrl: runtime.primaryTabUrl,
                             })
                           }
                           title="Refresh Tab"
-                          className="p-1.5 rounded-lg bg-[#131B2B] border border-[#283754] text-[#94A3B8] hover:text-white cursor-pointer"
+                          className="p-1.5 rounded-lg bg-[#111828] border border-[#222D45] text-[#94A3B8] hover:text-white cursor-pointer"
                         >
                           <RefreshCw className="w-3.5 h-3.5" />
                         </button>
 
-                        {/* Clone */}
                         <button
                           type="button"
                           disabled={isBusy}
                           onClick={() =>
-                            runSlot(config.browserId, () => onCloneProfile(config.browserId))
+                            void runSlot(config.browserId, () => onCloneProfile(config.browserId))
                           }
                           title="Clone Profile"
-                          className="p-1.5 rounded-lg bg-[#131B2B] border border-[#283754] text-[#94A3B8] hover:text-[#38BDF8] cursor-pointer"
+                          className="p-1.5 rounded-lg bg-[#111828] border border-[#222D45] text-[#94A3B8] hover:text-[#38BDF8] cursor-pointer"
                         >
                           <Copy className="w-3.5 h-3.5" />
                         </button>
 
-                        {/* Delete (opens confirmation dialog) */}
                         <button
                           type="button"
-                          disabled={isBusy || slots.length <= 1}
+                          disabled={isBusy}
                           onClick={() => setConfirmDeleteSlot(slot)}
                           title="Delete Profile"
-                          className="p-1.5 rounded-lg bg-[#131B2B] border border-[#283754] text-[#94A3B8] hover:text-[#FF3B5C] hover:border-[#FF3B5C]/60 disabled:opacity-30 cursor-pointer"
+                          className="p-1.5 rounded-lg bg-[#111828] border border-[#222D45] text-[#94A3B8] hover:text-[#FF3B5C] hover:border-[#FF3B5C]/60 disabled:opacity-30 cursor-pointer"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -486,12 +573,12 @@ export const ProfilesManagerView: React.FC<ProfilesManagerViewProps> = ({
 
       {/* DELETE CONFIRMATION DIALOG */}
       {confirmDeleteSlot && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#070A11]/80 backdrop-blur-sm p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#060911]/85 backdrop-blur-sm p-4">
           <div
             role="dialog"
             aria-modal="true"
             aria-label="Confirm Delete Profile"
-            className="w-full max-w-sm rounded-2xl bg-[#0C111C] border border-[#FF3B5C]/60 p-5 space-y-4 shadow-2xl"
+            className="w-full max-w-sm rounded-2xl bg-[#0B101C] border border-[#FF3B5C]/60 p-5 space-y-4 shadow-2xl"
           >
             <div className="space-y-1">
               <h3 className="font-display text-sm font-bold text-[#F8FAFC]">
@@ -509,7 +596,7 @@ export const ProfilesManagerView: React.FC<ProfilesManagerViewProps> = ({
               <button
                 type="button"
                 onClick={() => setConfirmDeleteSlot(null)}
-                className="px-3.5 py-2 rounded-xl text-xs font-semibold text-[#94A3B8] bg-[#131B2B] border border-[#283754] cursor-pointer"
+                className="px-3.5 py-2 rounded-xl text-xs font-semibold text-[#94A3B8] bg-[#111828] border border-[#222D45] cursor-pointer"
               >
                 Cancel
               </button>
@@ -523,6 +610,48 @@ export const ProfilesManagerView: React.FC<ProfilesManagerViewProps> = ({
                 className="px-4 py-2 rounded-xl text-xs font-bold bg-[#FF3B5C] hover:bg-[#FB7185] text-white cursor-pointer"
               >
                 Delete Profile
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* BULK DELETE MARKED PROFILES CONFIRMATION DIALOG */}
+      {confirmBulkDeleteOpen && selectedIds.length > 0 && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#060911]/85 backdrop-blur-sm p-4">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Confirm Bulk Delete Marked Profiles"
+            className="w-full max-w-sm rounded-2xl bg-[#0B101C] border border-[#FF3B5C]/60 p-5 space-y-4 shadow-2xl"
+          >
+            <div className="space-y-1">
+              <h3 className="font-display text-sm font-bold text-[#F8FAFC]">
+                Delete {selectedIds.length} Marked Profile{selectedIds.length === 1 ? '' : 's'}?
+              </h3>
+              <p className="text-xs text-[#94A3B8]">
+                This stops any active automation on the {selectedIds.length} marked profile
+                {selectedIds.length === 1 ? '' : 's'} and permanently deletes their saved configs.
+              </p>
+            </div>
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setConfirmBulkDeleteOpen(false)}
+                className="px-3.5 py-2 rounded-xl text-xs font-semibold text-[#94A3B8] bg-[#111828] border border-[#222D45] cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  const targets = [...selectedIds];
+                  setConfirmBulkDeleteOpen(false);
+                  await runBatch(() => onDeleteSelected(targets));
+                }}
+                className="px-4 py-2 rounded-xl text-xs font-bold bg-[#FF3B5C] hover:bg-[#FB7185] text-white cursor-pointer"
+              >
+                Delete {selectedIds.length} Profile{selectedIds.length === 1 ? '' : 's'}
               </button>
             </div>
           </div>

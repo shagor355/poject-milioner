@@ -34,6 +34,7 @@ interface ManagedChromeSession {
   pending: Map<number, { resolve: (val: unknown) => void; reject: (err: Error) => void }>;
   automationTimer: ReturnType<typeof setInterval> | null;
   lastAppliedTargetId: string | null;
+  chromeFullVersion: string;
 }
 
 const VALID_BROWSER_ID_RE = /^browser-\d{2,4}$/;
@@ -275,7 +276,7 @@ export class RealChromeManager extends EventEmitter {
       '--remote-allow-origins=*',
       `--window-size=${config.desktopSite ? 1280 : tile.width},${config.desktopSite ? 820 : tile.height}`,
       `--window-position=${tile.x},${tile.y}`,
-      `--user-agent=${ua}`,
+      ...(config.desktopSite ? [`--user-agent=${ua}`] : []),
       '--lang=en-US',
       '--no-first-run',
       '--no-default-browser-check',
@@ -285,7 +286,6 @@ export class RealChromeManager extends EventEmitter {
       '--disable-renderer-backgrounding',
       '--disable-backgrounding-occluded-windows',
       '--disable-blink-features=AutomationControlled',
-      '--enable-features=PersistentOriginTrials',
     ];
 
     // Use native DPAPI cookie encryption on Windows; only use basic store on Linux headless environments
@@ -302,7 +302,8 @@ export class RealChromeManager extends EventEmitter {
       args.push(`--proxy-server=${proxyArg}`);
     }
 
-    args.push(startUrl);
+    // Open blank page first so CDP attaches exact mobile/UA overrides BEFORE the first HTTP request
+    args.push('about:blank');
 
     let child: ChildProcess;
     try {
@@ -341,6 +342,7 @@ export class RealChromeManager extends EventEmitter {
       pending: new Map(),
       automationTimer: null,
       lastAppliedTargetId: null,
+      chromeFullVersion: '131.0.6778.200',
     };
 
     this.sessions.set(config.browserId, session);
@@ -353,8 +355,8 @@ export class RealChromeManager extends EventEmitter {
       this.cleanupSession(config.browserId);
     });
 
-    // Attach CDP asynchronously to apply exact 720x1600 HD+ mobile Chrome emulation + stealth
-    void this.attachCdpAndEmulate(session, config);
+    // Attach CDP asynchronously to apply clean mobile/desktop emulation BEFORE navigating to startUrl
+    void this.attachCdpAndEmulate(session, config, startUrl);
 
     return {
       ok: true,
@@ -364,7 +366,8 @@ export class RealChromeManager extends EventEmitter {
 
   private async attachCdpAndEmulate(
     session: ManagedChromeSession,
-    config: ProfileAutomationConfig
+    config: ProfileAutomationConfig,
+    initialUrl?: string
   ): Promise<void> {
     // Poll Chrome's /json/list endpoint for up to 10 seconds
     let target: ChromeTarget | null = null;
@@ -388,6 +391,19 @@ export class RealChromeManager extends EventEmitter {
     if (!target?.webSocketDebuggerUrl || !this.sessions.has(session.browserId)) {
       return;
     }
+
+    try {
+      const verRes = await fetch(`http://127.0.0.1:${session.debugPort}/json/version`, {
+        signal: AbortSignal.timeout(1200),
+      });
+      if (verRes.ok) {
+        const verInfo = (await verRes.json()) as { Browser?: string };
+        const m = String(verInfo?.Browser || '').match(/Chrome\/(\d+\.\d+\.\d+\.\d+)/);
+        if (m?.[1]) {
+          session.chromeFullVersion = m[1];
+        }
+      }
+    } catch {}
 
     try {
       const ws = new WebSocket(target.webSocketDebuggerUrl);
@@ -447,7 +463,12 @@ export class RealChromeManager extends EventEmitter {
 
       session.cdpConnected = true;
       await this.sendCdp(session, 'Page.enable');
+      await this.sendCdp(session, 'Network.enable').catch(() => {});
       await this.applyMobileEmulation(session, config);
+      if (initialUrl && initialUrl !== 'about:blank') {
+        await this.sendCdp(session, 'Page.navigate', { url: initialUrl }).catch(() => {});
+        session.currentUrl = initialUrl;
+      }
       this.emitStatus();
     } catch {
       session.cdpConnected = false;
@@ -494,9 +515,12 @@ export class RealChromeManager extends EventEmitter {
     const h = config.stealth.viewportHeight || 914;
     const dpr = config.stealth.dpr || 1.75;
     const zoomScale = Math.max(0.5, Math.min(2, (config.pageZoom || 100) / 100));
-    const ua = config.desktopSite
-      ? 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
+    const fullVer = session.chromeFullVersion || '131.0.6778.200';
+    const majorVer = fullVer.split('.')[0] || '131';
+    const rawUa = config.desktopSite
+      ? `Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${fullVer} Safari/537.36`
       : config.stealth.customUserAgent || config.stealth.userAgent;
+    const ua = rawUa.replace(/Chrome\/\d+\.\d+\.\d+\.\d+/g, `Chrome/${fullVer}`);
 
     try {
       if (config.desktopSite) {
@@ -509,14 +533,16 @@ export class RealChromeManager extends EventEmitter {
           height: h,
           deviceScaleFactor: dpr,
           mobile: true,
-          scale: zoomScale,
+          scale: zoomScale === 1 ? 1 : zoomScale,
           screenWidth: w,
           screenHeight: h,
           screenOrientation: { type: 'portraitPrimary', angle: 0 },
         });
-        await this.sendCdp(session, 'Emulation.setPageScaleFactor', {
-          pageScaleFactor: zoomScale,
-        });
+        if (zoomScale !== 1) {
+          await this.sendCdp(session, 'Emulation.setPageScaleFactor', {
+            pageScaleFactor: zoomScale,
+          });
+        }
         await this.sendCdp(session, 'Emulation.setTouchEmulationEnabled', {
           enabled: true,
           maxTouchPoints: 5,
@@ -527,11 +553,11 @@ export class RealChromeManager extends EventEmitter {
           platform: 'Linux armv8l',
           userAgentMetadata: {
             brands: [
-              { brand: 'Google Chrome', version: '131' },
-              { brand: 'Chromium', version: '131' },
+              { brand: 'Google Chrome', version: majorVer },
+              { brand: 'Chromium', version: majorVer },
               { brand: 'Not_A Brand', version: '24' },
             ],
-            fullVersion: '131.0.6778.200',
+            fullVersion: fullVer,
             platform: 'Android',
             platformVersion: `${config.stealth.androidVersion || '14'}.0.0`,
             architecture: 'arm',
@@ -541,20 +567,40 @@ export class RealChromeManager extends EventEmitter {
         });
         session.viewport = `${Math.round(w * dpr)}×${Math.round(h * dpr)} (${w}dp · ${config.pageZoom || 100}%)`;
       }
-
-      // Inject anti-webdriver + mobile hardware fingerprint on every new document
-      const stealthScript = `
-        try {
-          Object.defineProperty(navigator, 'webdriver', { get: () => false, configurable: true });
-          Object.defineProperty(navigator, 'maxTouchPoints', { get: () => ${config.desktopSite ? 0 : 5}, configurable: true });
-          Object.defineProperty(navigator, 'deviceMemory', { get: () => ${config.stealth.ramGb || 8}, configurable: true });
-          Object.defineProperty(navigator, 'hardwareConcurrency', { get: () => ${config.stealth.cpuCores || 8}, configurable: true });
-        } catch (e) {}
-      `;
-      await this.sendCdp(session, 'Page.addScriptToEvaluateOnNewDocument', {
-        source: stealthScript,
-      });
     } catch {}
+  }
+
+  public async getCookies(browserId: string): Promise<
+    Array<{
+      name: string;
+      value: string;
+      domain: string;
+      path: string;
+      expires?: number;
+      httpOnly?: boolean;
+      secure?: boolean;
+      sameSite?: string;
+    }>
+  > {
+    const session = this.sessions.get(browserId);
+    if (!session || !session.cdpConnected) return [];
+    try {
+      const res = (await this.sendCdp(session, 'Network.getAllCookies')) as {
+        cookies?: Array<{
+          name: string;
+          value: string;
+          domain: string;
+          path: string;
+          expires?: number;
+          httpOnly?: boolean;
+          secure?: boolean;
+          sameSite?: string;
+        }>;
+      };
+      return Array.isArray(res?.cookies) ? res.cookies : [];
+    } catch {
+      return [];
+    }
   }
 
   public async navigateProfile(browserId: string, url: string): Promise<boolean> {

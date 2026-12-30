@@ -265,7 +265,12 @@ export const ProxyManagerView: React.FC<ProxyManagerViewProps> = ({
               {slots.map(({ config }) => {
                 const value = drafts[config.browserId] ?? config.proxyUrl;
                 const isDirty = value !== config.proxyUrl;
-                const connected = config.proxyConfig?.connected && config.proxyConfig?.exitIp;
+                const connected = Boolean(
+                  config.proxyConfig?.enabled &&
+                    config.proxyConfig?.connected &&
+                    config.proxyConfig?.host?.trim() &&
+                    config.proxyConfig?.exitIp?.trim()
+                );
                 return (
                   <tr key={config.browserId} className="hover:bg-[#131B2B]/50">
                     <td className="py-2.5 px-4">
@@ -293,7 +298,7 @@ export const ProxyManagerView: React.FC<ProxyManagerViewProps> = ({
                         onChange={(e) =>
                           setDrafts((prev) => ({ ...prev, [config.browserId]: e.target.value }))
                         }
-                        placeholder="socks5://user:pass@45.142.212.61:1080"
+                        placeholder="socks5://user:pass@host:1080"
                         className="w-full px-3 py-1.5 rounded-lg bg-[#070A11] border border-[#1D2940] text-xs font-mono text-[#F8FAFC] placeholder:text-[#64748B] focus:outline-none focus:border-[#38BDF8]"
                       />
                     </td>

@@ -14,6 +14,7 @@ files:
   - node_modules/**/*
 asar: false
 win:
+  requestedExecutionLevel: asInvoker
   target:
     - target: nsis
       arch:
@@ -21,10 +22,13 @@ win:
     - target: portable
       arch:
         - x64
-  artifactName: "${productName}-${version}-${arch}.${ext}"
 nsis:
+  artifactName: "${productName}-Setup-${version}-${arch}.${ext}"
   oneClick: false
+  perMachine: false
   allowToChangeInstallationDirectory: true
   createDesktopShortcut: true
   createStartMenuShortcut: true
   shortcutName: 24moneybd Multi Mobile Browser Pro
+portable:
+  artifactName: "${productName}-Portable-${version}-${arch}.${ext}"

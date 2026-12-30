@@ -50,6 +50,13 @@ export interface TaskDefinition {
   targetDomain: string;
 }
 
+export interface UpcomingTaskDefinition {
+  key: string;
+  label: string;
+  network: string;
+  etaLabel: string;
+}
+
 export interface SiteDefinition {
   id: TaskSite;
   name: string;
@@ -59,6 +66,7 @@ export interface SiteDefinition {
   accentColor: string;
   secondaryAccent: string;
   tasks: TaskDefinition[];
+  upcomingTasks?: UpcomingTaskDefinition[];
   notes: string;
 }
 
@@ -289,7 +297,12 @@ export interface GlobalSettings {
   followLimitsEnabled: boolean;
   hourlyLimit: number;
   dailyLimit: number;
+  igHourlyLimit?: number;
+  igDailyLimit?: number;
+  ttHourlyLimit?: number;
+  ttDailyLimit?: number;
   noTaskWaitEnabled: boolean;
+  noTaskWaitSeconds?: number;
   adBlockerEnabled: boolean;
   liteModeEnabled: boolean;
   showSystemHud: boolean;

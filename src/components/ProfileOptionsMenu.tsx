@@ -2,14 +2,18 @@ import React, { useEffect, useRef } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
+  BarChart3,
+  Bookmark,
   Check,
   CheckSquare,
   Copy,
   Eraser,
   ExternalLink,
+  Gauge,
   Globe,
   Home,
   Info,
+  KeyRound,
   Layers,
   Lock,
   LockOpen,
@@ -20,8 +24,10 @@ import {
   RefreshCw,
   Search,
   Settings,
+  Shield,
   SlidersHorizontal,
   Smartphone,
+  Sparkles,
   Square,
   Star,
   TimerOff,
@@ -30,11 +36,12 @@ import {
   X,
   Youtube,
 } from 'lucide-react';
-import type { BrowserSlotFull } from '../../shared/types.ts';
+import type { BrowserSlotFull, GlobalSettings } from '../../shared/types.ts';
 
 interface ProfileOptionsMenuProps {
   slot: BrowserSlotFull;
   isFullscreen: boolean;
+  settings?: GlobalSettings;
   onClose: () => void;
   onBack: () => void;
   onForward: () => void;
@@ -65,11 +72,19 @@ interface ProfileOptionsMenuProps {
   isLiveWeb?: boolean;
   onToggleSelect?: () => void;
   isSelected?: boolean;
+  onOpenTabsModal?: () => void;
+  onOpenLogins?: () => void;
+  onOpenFindInPage?: () => void;
+  onOpenSpeedMode?: () => void;
+  onOpenHumanMode?: () => void;
+  onOpenFollowLimit?: () => void;
+  onOpenTasksStats?: () => void;
 }
 
 export const ProfileOptionsMenu: React.FC<ProfileOptionsMenuProps> = ({
   slot,
   isFullscreen,
+  settings,
   onClose,
   onBack,
   onForward,
@@ -100,12 +115,24 @@ export const ProfileOptionsMenu: React.FC<ProfileOptionsMenuProps> = ({
   isLiveWeb,
   onToggleSelect,
   isSelected,
+  onOpenTabsModal,
+  onOpenLogins,
+  onOpenFindInPage,
+  onOpenSpeedMode,
+  onOpenHumanMode,
+  onOpenFollowLimit,
+  onOpenTasksStats,
 }) => {
   const menuRef = useRef<HTMLDivElement>(null);
   const { config, runtime } = slot;
   const isBookmarked = config.bookmarks.some((b) => b.url === runtime.primaryTabUrl);
   const showCountdownStop = config.site === 'PR_SOCIAL' || config.site === 'TURBO_BONUS';
-  const proxyConnected = config.proxyConfig?.connected && config.proxyConfig?.exitIp;
+  const proxyConnected = Boolean(
+    config.proxyConfig?.enabled &&
+      config.proxyConfig?.connected &&
+      config.proxyConfig?.host?.trim() &&
+      config.proxyConfig?.exitIp?.trim()
+  );
 
   useEffect(() => {
     const onPointerDown = (e: MouseEvent) => {
@@ -124,96 +151,203 @@ export const ProfileOptionsMenu: React.FC<ProfileOptionsMenuProps> = ({
     };
   }, [onClose]);
 
+  const MenuRow = ({
+    onClick,
+    icon: Icon,
+    iconClass,
+    tileClass,
+    label,
+    labelClass = 'text-[#E2E8F0]',
+    right,
+    danger = false,
+  }: {
+    onClick: () => void;
+    icon: React.ComponentType<{ className?: string }>;
+    iconClass: string;
+    tileClass: string;
+    label: string;
+    labelClass?: string;
+    right?: React.ReactNode;
+    danger?: boolean;
+  }) => (
+    <button
+      type="button"
+      onClick={onClick}
+      className={`w-full px-2.5 py-[5px] flex items-center justify-between gap-2 text-left transition-colors cursor-pointer ${
+        danger ? 'hover:bg-[#340E1A]/70' : 'hover:bg-[#1A2338]/90'
+      }`}
+    >
+      <span className="flex items-center gap-2 min-w-0">
+        <span
+          className={`w-5 h-5 rounded-md flex items-center justify-center shrink-0 ${tileClass}`}
+        >
+          <Icon className={`w-3 h-3 ${iconClass}`} />
+        </span>
+        <span className={`text-[11px] font-medium truncate ${labelClass}`}>{label}</span>
+      </span>
+      {right}
+    </button>
+  );
+
   return (
     <div
       ref={menuRef}
       role="menu"
-      className="absolute right-1 top-7 z-50 w-[268px] rounded-xl bg-[#1A253A] border border-[#283754] shadow-2xl shadow-black/70 overflow-hidden text-xs text-[#F8FAFC]"
+      className="absolute right-1.5 top-8 z-50 w-[228px] rounded-xl bg-[#0B101C]/98 backdrop-blur-xl border border-[#222D45] shadow-[0_14px_38px_rgba(0,0,0,0.88)] overflow-hidden text-[11px] text-[#F8FAFC]"
     >
-      {/* 1. Top Quick-Action Icon Row */}
+      {/* Subtle Top Neon Hairline */}
+      <div className="h-[1.5px] w-full bg-gradient-to-r from-[#00E5FF]/80 via-[#38BDF8]/60 to-[#10B981]/80" />
+
+      {/* 1. Compact Chrome Icon Action Row */}
       <div
-        className={`grid ${onHome ? 'grid-cols-6' : 'grid-cols-5'} border-b border-[#283754] bg-[#131B2B]`}
+        className={`grid ${isFullscreen && onOpenFindInPage ? 'grid-cols-5' : onHome ? 'grid-cols-6' : 'grid-cols-5'} divide-x divide-[#192236] border-b border-[#192236] bg-[#060911]/90`}
       >
-        {onHome && (
-          <button
-            type="button"
-            onClick={() => {
-              onHome();
-              onClose();
-            }}
-            title="Home / New Tab"
-            className="py-2.5 flex items-center justify-center text-[#94A3B8] hover:text-white hover:bg-[#1A253A] cursor-pointer"
-          >
-            <Home className="w-4 h-4" />
-          </button>
+        {isFullscreen && onOpenFindInPage ? (
+          <>
+            <button
+              type="button"
+              onClick={() => {
+                onForward();
+                onClose();
+              }}
+              title="Forward"
+              className="py-1.5 flex items-center justify-center text-[#94A3B8] hover:text-white hover:bg-[#1A2338] cursor-pointer"
+            >
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                onToggleBookmark();
+                onClose();
+              }}
+              title={isBookmarked ? 'Remove Bookmark' : 'Bookmark'}
+              className={`py-1.5 flex items-center justify-center hover:bg-[#1A2338] cursor-pointer ${
+                isBookmarked ? 'text-[#F59E0B]' : 'text-[#94A3B8] hover:text-[#F59E0B]'
+              }`}
+            >
+              <Star className={`w-3.5 h-3.5 ${isBookmarked ? 'fill-[#F59E0B]' : ''}`} />
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                onRefresh();
+                onClose();
+              }}
+              title="Refresh"
+              className="py-1.5 flex items-center justify-center text-[#94A3B8] hover:text-white hover:bg-[#1A2338] cursor-pointer"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                onToggleDesktopSite();
+                onClose();
+              }}
+              title="Desktop Site"
+              className={`py-1.5 flex items-center justify-center hover:bg-[#1A2338] cursor-pointer ${
+                config.desktopSite ? 'text-[#38BDF8]' : 'text-[#94A3B8] hover:text-white'
+              }`}
+            >
+              <Monitor className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                onOpenFindInPage();
+                onClose();
+              }}
+              title="Find in Page"
+              className="py-1.5 flex items-center justify-center text-[#94A3B8] hover:text-[#00E5FF] hover:bg-[#1A2338] cursor-pointer"
+            >
+              <Search className="w-3.5 h-3.5" />
+            </button>
+          </>
+        ) : (
+          <>
+            {onHome && (
+              <button
+                type="button"
+                onClick={() => {
+                  onHome();
+                  onClose();
+                }}
+                title="Home / New Tab"
+                className="py-1.5 flex items-center justify-center text-[#94A3B8] hover:text-white hover:bg-[#1A2338] cursor-pointer"
+              >
+                <Home className="w-3.5 h-3.5" />
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                onBack();
+                onClose();
+              }}
+              title="Back"
+              className="py-1.5 flex items-center justify-center text-[#94A3B8] hover:text-white hover:bg-[#1A2338] cursor-pointer"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                onForward();
+                onClose();
+              }}
+              title="Forward"
+              className="py-1.5 flex items-center justify-center text-[#94A3B8] hover:text-white hover:bg-[#1A2338] cursor-pointer"
+            >
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                onToggleBookmark();
+                onClose();
+              }}
+              title={isBookmarked ? 'Remove Bookmark' : 'Bookmark Page'}
+              className={`py-1.5 flex items-center justify-center hover:bg-[#1A2338] cursor-pointer ${
+                isBookmarked ? 'text-[#F59E0B]' : 'text-[#94A3B8] hover:text-[#F59E0B]'
+              }`}
+            >
+              <Star className={`w-3.5 h-3.5 ${isBookmarked ? 'fill-[#F59E0B]' : ''}`} />
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                onCopyLink();
+                onClose();
+              }}
+              title="Copy Link"
+              className="py-1.5 flex items-center justify-center text-[#94A3B8] hover:text-white hover:bg-[#1A2338] cursor-pointer"
+            >
+              <Copy className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                onRefresh();
+                onClose();
+              }}
+              title="Refresh"
+              className="py-1.5 flex items-center justify-center text-[#94A3B8] hover:text-white hover:bg-[#1A2338] cursor-pointer"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+            </button>
+          </>
         )}
-        <button
-          type="button"
-          onClick={() => {
-            onBack();
-            onClose();
-          }}
-          title="Back"
-          className="py-2.5 flex items-center justify-center text-[#94A3B8] hover:text-white hover:bg-[#1A253A] cursor-pointer"
-        >
-          <ArrowLeft className="w-4 h-4" />
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            onForward();
-            onClose();
-          }}
-          title="Forward"
-          className="py-2.5 flex items-center justify-center text-[#94A3B8] hover:text-white hover:bg-[#1A253A] cursor-pointer"
-        >
-          <ArrowRight className="w-4 h-4" />
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            onToggleBookmark();
-            onClose();
-          }}
-          title={isBookmarked ? 'Remove Bookmark' : 'Bookmark Page'}
-          className={`py-2.5 flex items-center justify-center hover:bg-[#1A253A] cursor-pointer ${
-            isBookmarked ? 'text-[#F59E0B]' : 'text-[#94A3B8] hover:text-[#F59E0B]'
-          }`}
-        >
-          <Star className={`w-4 h-4 ${isBookmarked ? 'fill-[#F59E0B]' : ''}`} />
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            onCopyLink();
-            onClose();
-          }}
-          title="Copy Link"
-          className="py-2.5 flex items-center justify-center text-[#94A3B8] hover:text-white hover:bg-[#1A253A] cursor-pointer"
-        >
-          <Copy className="w-4 h-4" />
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            onRefresh();
-            onClose();
-          }}
-          title="Refresh"
-          className="py-2.5 flex items-center justify-center text-[#94A3B8] hover:text-white hover:bg-[#1A253A] cursor-pointer"
-        >
-          <RefreshCw className="w-4 h-4" />
-        </button>
       </div>
 
-      {/* 2. Inline Page Zoom Row */}
-      <div className="px-3.5 py-2.5 border-b border-[#283754] flex items-center justify-between gap-2">
-        <span className="text-[#94A3B8] font-medium">Page Zoom</span>
+      {/* 2. Compact Page Zoom Bar */}
+      <div className="px-2.5 py-1.5 border-b border-[#192236] flex items-center justify-between gap-2 bg-[#060911]/50">
+        <span className="text-[10.5px] font-medium text-[#94A3B8]">Zoom</span>
         <div className="flex items-center gap-1">
           <button
             type="button"
             onClick={() => onChangeZoom(Math.max(50, config.pageZoom - 10))}
-            className="w-7 h-7 rounded-lg bg-[#131B2B] border border-[#283754] text-[#F8FAFC] hover:border-[#38BDF8] font-mono cursor-pointer"
+            className="w-5 h-5 rounded bg-[#111828] border border-[#222D45] text-[#F8FAFC] hover:border-[#38BDF8] font-mono text-[11px] flex items-center justify-center cursor-pointer"
           >
             -
           </button>
@@ -221,336 +355,374 @@ export const ProfileOptionsMenu: React.FC<ProfileOptionsMenuProps> = ({
             type="button"
             onClick={() => onChangeZoom(100)}
             title="Reset zoom to 100%"
-            className="px-2 h-7 rounded-lg bg-[#0C223B] border border-[#38BDF8]/50 text-[#38BDF8] font-mono text-[11px] font-semibold tabular-nums cursor-pointer"
+            className="px-1.5 h-5 rounded bg-[#091124] border border-[#38BDF8]/40 text-[#38BDF8] font-mono text-[10px] font-semibold tabular-nums flex items-center justify-center cursor-pointer"
           >
             {config.pageZoom}%
           </button>
           <button
             type="button"
             onClick={() => onChangeZoom(Math.min(200, config.pageZoom + 10))}
-            className="w-7 h-7 rounded-lg bg-[#131B2B] border border-[#283754] text-[#F8FAFC] hover:border-[#38BDF8] font-mono cursor-pointer"
+            className="w-5 h-5 rounded bg-[#111828] border border-[#222D45] text-[#F8FAFC] hover:border-[#38BDF8] font-mono text-[11px] flex items-center justify-center cursor-pointer"
           >
             +
           </button>
         </div>
       </div>
 
-      {/* Scrollable Menu Items 3..16 */}
-      <div className="max-h-[400px] overflow-y-auto py-1">
-        {/* 3. Open URL / Search */}
-        <button
-          type="button"
-          onClick={() => {
-            onOpenUrlBar();
-            onClose();
-          }}
-          className="w-full px-3.5 py-2 flex items-center gap-2.5 hover:bg-[#131B2B] text-left cursor-pointer"
-        >
-          <Search className="w-4 h-4 text-[#38BDF8] shrink-0" />
-          <span>Open URL / Search</span>
-        </button>
-
-        {/* 3b. Real Google Chrome (720x1600) */}
-        {(onLaunchRealChrome || onFocusRealChrome) && (
-          <div className="flex items-center hover:bg-[#131B2B]">
-            <button
-              type="button"
+      {/* 3. Compact Sleek Option Rows */}
+      <div className="max-h-[340px] overflow-y-auto py-1 divide-y divide-[#192236]/40">
+        <div className="py-0.5">
+          <MenuRow
+            onClick={() => {
+              onToggleFullscreen();
+              onClose();
+            }}
+            icon={isFullscreen ? Minimize2 : Maximize2}
+            iconClass="text-[#00E5FF]"
+            tileClass="bg-[#00E5FF]/15"
+            label={isFullscreen ? 'Exit Fullscreen' : 'Fullscreen View'}
+            labelClass="text-[#00E5FF] font-semibold"
+          />
+          <MenuRow
+            onClick={() => {
+              onOpenUrlBar();
+              onClose();
+            }}
+            icon={Search}
+            iconClass="text-[#38BDF8]"
+            tileClass="bg-[#38BDF8]/12"
+            label="Open URL / Search"
+          />
+          {onOpenTabsModal && (
+            <MenuRow
               onClick={() => {
-                if (isRealChromeRunning && onFocusRealChrome) {
-                  onFocusRealChrome();
-                } else {
-                  onLaunchRealChrome?.();
-                }
+                onOpenTabsModal();
                 onClose();
               }}
-              className="flex-1 px-3.5 py-2 flex items-center gap-2.5 text-left cursor-pointer"
-            >
-              <ExternalLink
-                className={`w-4 h-4 shrink-0 ${
-                  isRealChromeRunning ? 'text-[#00F5B8]' : 'text-[#00E5FF]'
-                }`}
-              />
-              <span className={isRealChromeRunning ? 'text-[#00F5B8] font-medium' : ''}>
-                {isRealChromeRunning
-                  ? 'Focus Real Chrome (Live)'
-                  : 'Open in Real Chrome (720×1600)'}
-              </span>
-            </button>
-            {isRealChromeRunning && onCloseRealChrome && (
-              <button
-                type="button"
-                onClick={() => {
-                  onCloseRealChrome();
-                  onClose();
-                }}
-                title="Close Real Chrome window"
-                className="px-2.5 py-2 text-[#94A3B8] hover:text-[#FF3B5C] cursor-pointer"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            )}
-          </div>
-        )}
-
-        {/* 3c. Live Browser / Engine View Toggle */}
-        {onToggleLiveWeb && (
-          <button
-            type="button"
+              icon={Bookmark}
+              iconClass="text-[#F59E0B]"
+              tileClass="bg-[#F59E0B]/12"
+              label="Tabs · Bookmarks · History"
+            />
+          )}
+          <MenuRow
             onClick={() => {
-              onToggleLiveWeb();
+              onOpenAutomationHub();
               onClose();
             }}
-            className="w-full px-3.5 py-2 flex items-center justify-between hover:bg-[#131B2B] text-left cursor-pointer"
-          >
-            <span className="flex items-center gap-2.5">
-              <Layers className="w-4 h-4 text-[#00F5B8] shrink-0" />
-              <span>{isLiveWeb ? 'Switch to Engine View' : 'Switch to Live Browser'}</span>
-            </span>
-          </button>
-        )}
-
-        {/* 3d. Select Profile for Batch Actions */}
-        {onToggleSelect && (
-          <button
-            type="button"
+            icon={SlidersHorizontal}
+            iconClass="text-[#00F5B8]"
+            tileClass="bg-[#00F5B8]/15"
+            label="Automation Hub"
+            labelClass="font-semibold text-[#F8FAFC]"
+          />
+          {onOpenLogins && (
+            <MenuRow
+              onClick={() => {
+                onOpenLogins();
+                onClose();
+              }}
+              icon={KeyRound}
+              iconClass="text-[#00E5FF]"
+              tileClass="bg-[#00E5FF]/12"
+              label="Social Logins (11)"
+            />
+          )}
+          <MenuRow
             onClick={() => {
-              onToggleSelect();
+              onOpenProxy();
               onClose();
             }}
-            className="w-full px-3.5 py-2 flex items-center justify-between hover:bg-[#131B2B] text-left cursor-pointer"
-          >
-            <span className="flex items-center gap-2.5">
-              {isSelected ? (
-                <CheckSquare className="w-4 h-4 text-[#38BDF8] shrink-0" />
-              ) : (
-                <Square className="w-4 h-4 text-[#94A3B8] shrink-0" />
+            icon={Globe}
+            iconClass={proxyConnected ? 'text-[#10D97B]' : 'text-[#38BDF8]'}
+            tileClass={proxyConnected ? 'bg-[#10D97B]/15' : 'bg-[#38BDF8]/12'}
+            label={
+              proxyConnected
+                ? `Proxy · ${config.proxyConfig.countryFlag} ${config.proxyConfig.exitIp}`
+                : `Proxy Setup (P${config.slotNumber})`
+            }
+            labelClass={proxyConnected ? 'text-[#5CF2A8] font-mono text-[10.5px]' : 'text-[#E2E8F0]'}
+          />
+          {(onLaunchRealChrome || onFocusRealChrome) && (
+            <div className="flex items-center">
+              <div className="flex-1 min-w-0">
+                <MenuRow
+                  onClick={() => {
+                    if (isRealChromeRunning && onFocusRealChrome) {
+                      onFocusRealChrome();
+                    } else {
+                      onLaunchRealChrome?.();
+                    }
+                    onClose();
+                  }}
+                  icon={ExternalLink}
+                  iconClass={isRealChromeRunning ? 'text-[#00F5B8]' : 'text-[#00E5FF]'}
+                  tileClass={isRealChromeRunning ? 'bg-[#00F5B8]/15' : 'bg-[#00E5FF]/12'}
+                  label={isRealChromeRunning ? 'Focus Real Chrome' : 'Open Real Chrome'}
+                  labelClass={isRealChromeRunning ? 'text-[#00F5B8] font-semibold' : 'text-[#E2E8F0]'}
+                />
+              </div>
+              {isRealChromeRunning && onCloseRealChrome && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onCloseRealChrome();
+                    onClose();
+                  }}
+                  title="Close Real Chrome"
+                  className="px-2 py-1 text-[#94A3B8] hover:text-[#FF3B5C] cursor-pointer"
+                >
+                  <X className="w-3 h-3" />
+                </button>
               )}
-              <span>{isSelected ? 'Deselect Profile' : 'Select Profile (Batch)'}</span>
-            </span>
-          </button>
-        )}
+            </div>
+          )}
+        </div>
 
-        {/* 4. Open YouTube */}
-        <button
-          type="button"
-          onClick={() => {
-            onOpenYouTube();
-            onClose();
-          }}
-          className="w-full px-3.5 py-2 flex items-center gap-2.5 hover:bg-[#131B2B] text-left cursor-pointer"
-        >
-          <Youtube className="w-4 h-4 text-[#FB7185] shrink-0" />
-          <span>Open YouTube</span>
-        </button>
-
-        {/* 5. Desktop Site */}
-        <button
-          type="button"
-          onClick={() => {
-            onToggleDesktopSite();
-            onClose();
-          }}
-          className="w-full px-3.5 py-2 flex items-center justify-between hover:bg-[#131B2B] text-left cursor-pointer"
-        >
-          <span className="flex items-center gap-2.5">
-            <Monitor className="w-4 h-4 text-[#38BDF8] shrink-0" />
-            <span className={config.desktopSite ? 'text-[#38BDF8] font-medium' : ''}>
-              Desktop Site
-            </span>
-          </span>
-          {config.desktopSite && <Check className="w-4 h-4 text-[#38BDF8]" />}
-        </button>
-
-        {/* 6. Countdown Stop (PR Social & Turbo Boost) */}
-        {showCountdownStop && (
-          <button
-            type="button"
+        <div className="py-0.5">
+          {onToggleLiveWeb && (
+            <MenuRow
+              onClick={() => {
+                onToggleLiveWeb();
+                onClose();
+              }}
+              icon={Layers}
+              iconClass="text-[#00F5B8]"
+              tileClass="bg-[#00F5B8]/12"
+              label={isLiveWeb ? 'Engine View' : 'Live Browser'}
+            />
+          )}
+          {onToggleSelect && (
+            <MenuRow
+              onClick={() => {
+                onToggleSelect();
+                onClose();
+              }}
+              icon={isSelected ? CheckSquare : Square}
+              iconClass={isSelected ? 'text-[#38BDF8]' : 'text-[#94A3B8]'}
+              tileClass={isSelected ? 'bg-[#38BDF8]/15' : 'bg-[#1A2338]'}
+              label={isSelected ? 'Deselect Profile' : 'Mark Profile'}
+            />
+          )}
+          <MenuRow
             onClick={() => {
-              onToggleCountdownStop();
+              onOpenYouTube();
               onClose();
             }}
-            className="w-full px-3.5 py-2 flex items-center justify-between hover:bg-[#131B2B] text-left cursor-pointer"
-          >
-            <span className="flex items-center gap-2.5">
-              <TimerOff className="w-4 h-4 text-[#94A3B8] shrink-0" />
-              <span>Countdown Stop</span>
-            </span>
-            <span
-              className={`px-2 py-0.5 rounded text-[10px] font-bold border ${
-                config.countdownStop
-                  ? 'bg-[#10B981]/20 border-[#10B981]/50 text-[#10B981]'
-                  : 'bg-[#131B2B] border-[#283754] text-[#64748B]'
-              }`}
-            >
-              {config.countdownStop ? 'ON' : 'OFF'}
-            </span>
-          </button>
-        )}
-
-        {/* 7. Clear Site Cache */}
-        <button
-          type="button"
-          onClick={() => {
-            onClearCache();
-            onClose();
-          }}
-          className="w-full px-3.5 py-2 flex items-center gap-2.5 hover:bg-[#131B2B] text-left cursor-pointer"
-        >
-          <Eraser className="w-4 h-4 text-[#94A3B8] shrink-0" />
-          <span>Clear Site Cache</span>
-        </button>
-
-        {/* 8. Zoom Fullscreen / Exit Fullscreen */}
-        <button
-          type="button"
-          onClick={() => {
-            onToggleFullscreen();
-            onClose();
-          }}
-          className="w-full px-3.5 py-2 flex items-center gap-2.5 hover:bg-[#131B2B] text-left cursor-pointer"
-        >
-          {isFullscreen ? (
-            <Minimize2 className="w-4 h-4 text-[#38BDF8] shrink-0" />
-          ) : (
-            <Maximize2 className="w-4 h-4 text-[#38BDF8] shrink-0" />
+            icon={Youtube}
+            iconClass="text-[#FB7185]"
+            tileClass="bg-[#FB7185]/15"
+            label="Open YouTube"
+          />
+          <MenuRow
+            onClick={() => {
+              onToggleDesktopSite();
+              onClose();
+            }}
+            icon={Monitor}
+            iconClass="text-[#38BDF8]"
+            tileClass={config.desktopSite ? 'bg-[#38BDF8]/20' : 'bg-[#1A2338]'}
+            label="Desktop Site"
+            labelClass={config.desktopSite ? 'text-[#38BDF8] font-semibold' : 'text-[#E2E8F0]'}
+            right={config.desktopSite ? <Check className="w-3 h-3 text-[#38BDF8] shrink-0" /> : null}
+          />
+          {showCountdownStop && (
+            <MenuRow
+              onClick={() => {
+                onToggleCountdownStop();
+                onClose();
+              }}
+              icon={TimerOff}
+              iconClass="text-[#94A3B8]"
+              tileClass="bg-[#1A2338]"
+              label="Countdown Stop"
+              right={
+                <span
+                  className={`px-1.5 py-[1px] rounded text-[9px] font-mono font-bold border ${
+                    config.countdownStop
+                      ? 'bg-[#0A2E20] border-[#10D97B]/60 text-[#5CF2A8]'
+                      : 'bg-[#060911] border-[#222D45] text-[#64748B]'
+                  }`}
+                >
+                  {config.countdownStop ? 'ON' : 'OFF'}
+                </span>
+              }
+            />
           )}
-          <span>{isFullscreen ? 'Exit Fullscreen' : 'Zoom Fullscreen'}</span>
-        </button>
+          <MenuRow
+            onClick={() => {
+              onToggleMute();
+              onClose();
+            }}
+            icon={config.muted ? Volume2 : VolumeX}
+            iconClass={config.muted ? 'text-[#F59E0B]' : 'text-[#94A3B8]'}
+            tileClass={config.muted ? 'bg-[#F59E0B]/15' : 'bg-[#1A2338]'}
+            label={config.muted ? 'Unmute Audio' : 'Mute Audio'}
+          />
+          <MenuRow
+            onClick={() => {
+              onClearCache();
+              onClose();
+            }}
+            icon={Eraser}
+            iconClass="text-[#94A3B8]"
+            tileClass="bg-[#1A2338]"
+            label="Clear Site Cache"
+          />
+        </div>
 
-        {/* 9. Mute / Unmute Audio */}
-        <button
-          type="button"
-          onClick={() => {
-            onToggleMute();
-            onClose();
-          }}
-          className="w-full px-3.5 py-2 flex items-center gap-2.5 hover:bg-[#131B2B] text-left cursor-pointer"
-        >
-          {config.muted ? (
-            <Volume2 className="w-4 h-4 text-[#F59E0B] shrink-0" />
-          ) : (
-            <VolumeX className="w-4 h-4 text-[#94A3B8] shrink-0" />
+        <div className="py-0.5">
+          {onOpenSpeedMode && (
+            <MenuRow
+              onClick={() => {
+                onOpenSpeedMode();
+                onClose();
+              }}
+              icon={Gauge}
+              iconClass="text-[#38BDF8]"
+              tileClass="bg-[#38BDF8]/12"
+              label="Speed Mode"
+              right={
+                settings && (
+                  <span className="text-[9.5px] font-mono text-[#00E5FF] shrink-0">
+                    {settings.speedMode === 'FAST'
+                      ? 'Fast'
+                      : settings.speedMode === 'SLOW'
+                        ? 'Slow'
+                        : 'v13'}
+                  </span>
+                )
+              }
+            />
           )}
-          <span>{config.muted ? 'Unmute Audio' : 'Mute Audio'}</span>
-        </button>
+          {onOpenHumanMode && (
+            <MenuRow
+              onClick={() => {
+                onOpenHumanMode();
+                onClose();
+              }}
+              icon={Sparkles}
+              iconClass="text-[#F59E0B]"
+              tileClass="bg-[#F59E0B]/12"
+              label="Human Mode"
+              right={
+                settings && (
+                  <span
+                    className={`px-1.5 py-[1px] rounded text-[9px] font-mono font-bold ${
+                      settings.humanMode ? 'bg-[#0A2E20] text-[#5CF2A8]' : 'bg-[#060911] text-[#64748B]'
+                    }`}
+                  >
+                    {settings.humanMode ? 'ON' : 'OFF'}
+                  </span>
+                )
+              }
+            />
+          )}
+          {onOpenFollowLimit && (
+            <MenuRow
+              onClick={() => {
+                onOpenFollowLimit();
+                onClose();
+              }}
+              icon={Shield}
+              iconClass="text-[#10B981]"
+              tileClass="bg-[#10B981]/12"
+              label="Follow Limit"
+              right={
+                settings && (
+                  <span
+                    className={`px-1.5 py-[1px] rounded text-[9px] font-mono font-bold ${
+                      settings.followLimitsEnabled
+                        ? 'bg-[#271807] text-[#F59E0B]'
+                        : 'bg-[#0A2E20] text-[#5CF2A8]'
+                    }`}
+                  >
+                    {settings.followLimitsEnabled ? 'ON' : 'OFF'}
+                  </span>
+                )
+              }
+            />
+          )}
+          {onOpenTasksStats && (
+            <MenuRow
+              onClick={() => {
+                onOpenTasksStats();
+                onClose();
+              }}
+              icon={BarChart3}
+              iconClass="text-[#00F5B8]"
+              tileClass="bg-[#00F5B8]/12"
+              label="Tasks & Stats"
+            />
+          )}
+          <MenuRow
+            onClick={() => {
+              onToggleMasterLock();
+              onClose();
+            }}
+            icon={config.automationLocked ? Lock : LockOpen}
+            iconClass={config.automationLocked ? 'text-[#FF3B5C]' : 'text-[#10D97B]'}
+            tileClass={config.automationLocked ? 'bg-[#340E1A]' : 'bg-[#0A2E20]'}
+            label={config.automationLocked ? `Unlock P${config.slotNumber}` : `Lock P${config.slotNumber}`}
+            labelClass={config.automationLocked ? 'text-[#FF7A90] font-semibold' : 'text-[#5CF2A8] font-semibold'}
+            right={
+              <span
+                className={`px-1.5 py-[1px] rounded text-[8.5px] font-mono font-bold border ${
+                  config.automationLocked
+                    ? 'bg-[#340E1A] border-[#FF3B5C]/70 text-[#FF7A90]'
+                    : 'bg-[#0A2E20] border-[#10D97B]/70 text-[#5CF2A8]'
+                }`}
+              >
+                {config.automationLocked ? 'LOCK' : 'OPEN'}
+              </span>
+            }
+          />
+          <MenuRow
+            onClick={() => {
+              onEditMobileDetails();
+              onClose();
+            }}
+            icon={Smartphone}
+            iconClass="text-[#A78BFA]"
+            tileClass="bg-[#A78BFA]/15"
+            label="Edit Mobile Info"
+          />
+          <MenuRow
+            onClick={() => {
+              onOpenSettings();
+              onClose();
+            }}
+            icon={Settings}
+            iconClass="text-[#94A3B8]"
+            tileClass="bg-[#1A2338]"
+            label="Settings"
+          />
+          <MenuRow
+            onClick={() => {
+              onOpenAbout();
+              onClose();
+            }}
+            icon={Info}
+            iconClass="text-[#38BDF8]"
+            tileClass="bg-[#38BDF8]/12"
+            label="About Developer"
+          />
+        </div>
 
-        <div className="my-1 border-t border-[#283754]" />
-
-        {/* 10. Automation Options */}
-        <button
-          type="button"
-          onClick={() => {
-            onOpenAutomationHub();
-            onClose();
-          }}
-          className="w-full px-3.5 py-2 flex items-center gap-2.5 hover:bg-[#131B2B] text-left cursor-pointer"
-        >
-          <SlidersHorizontal className="w-4 h-4 text-[#00F5B8] shrink-0" />
-          <span className="font-medium text-[#F8FAFC]">Automation Options</span>
-        </button>
-
-        {/* 11. Lock Automation / Unlock Automation */}
-        <button
-          type="button"
-          onClick={() => {
-            onToggleMasterLock();
-            onClose();
-          }}
-          className="w-full px-3.5 py-2 flex items-center justify-between hover:bg-[#131B2B] text-left cursor-pointer"
-        >
-          <span className="flex items-center gap-2.5">
-            {config.automationLocked ? (
-              <Lock className="w-4 h-4 text-[#FF3B5C] shrink-0" />
-            ) : (
-              <LockOpen className="w-4 h-4 text-[#10D97B] shrink-0" />
-            )}
-            <span className={config.automationLocked ? 'text-[#FF7A90]' : 'text-[#5CF2A8]'}>
-              {config.automationLocked ? 'Unlock Automation' : 'Lock Automation'} (P{config.slotNumber})
-            </span>
-          </span>
-          <span
-            className={`px-2 py-0.5 rounded text-[10px] font-bold border ${
-              config.automationLocked
-                ? 'bg-[#340E1A] border-[#FF3B5C]/70 text-[#FF7A90]'
-                : 'bg-[#0A2E20] border-[#10D97B]/70 text-[#5CF2A8]'
-            }`}
-          >
-            {config.automationLocked ? 'LOCKED' : 'OPEN'}
-          </span>
-        </button>
-
-        {/* 12. Proxy */}
-        <button
-          type="button"
-          onClick={() => {
-            onOpenProxy();
-            onClose();
-          }}
-          className="w-full px-3.5 py-2 flex items-center gap-2.5 hover:bg-[#131B2B] text-left cursor-pointer"
-        >
-          <Globe className={`w-4 h-4 shrink-0 ${proxyConnected ? 'text-[#10B981]' : 'text-[#38BDF8]'}`} />
-          <span className={`truncate ${proxyConnected ? 'text-[#10B981] font-mono text-[11px]' : ''}`}>
-            {proxyConnected
-              ? `Proxy · ${config.proxyConfig.countryFlag} ${config.proxyConfig.exitIp}`
-              : `Proxy (P${config.slotNumber})`}
-          </span>
-        </button>
-
-        {/* 13. Edit Mobile Details */}
-        <button
-          type="button"
-          onClick={() => {
-            onEditMobileDetails();
-            onClose();
-          }}
-          className="w-full px-3.5 py-2 flex items-center gap-2.5 hover:bg-[#131B2B] text-left cursor-pointer"
-        >
-          <Smartphone className="w-4 h-4 text-[#A78BFA] shrink-0" />
-          <span>Edit Mobile Details</span>
-        </button>
-
-        {/* 14. Settings */}
-        <button
-          type="button"
-          onClick={() => {
-            onOpenSettings();
-            onClose();
-          }}
-          className="w-full px-3.5 py-2 flex items-center gap-2.5 hover:bg-[#131B2B] text-left cursor-pointer"
-        >
-          <Settings className="w-4 h-4 text-[#94A3B8] shrink-0" />
-          <span>Settings</span>
-        </button>
-
-        {/* 15. About Developer */}
-        <button
-          type="button"
-          onClick={() => {
-            onOpenAbout();
-            onClose();
-          }}
-          className="w-full px-3.5 py-2 flex items-center gap-2.5 hover:bg-[#131B2B] text-left cursor-pointer"
-        >
-          <Info className="w-4 h-4 text-[#38BDF8] shrink-0" />
-          <span>About Developer</span>
-        </button>
-
-        <div className="my-1 border-t border-[#283754]" />
-
-        {/* 16. Stop Profile */}
-        <button
-          type="button"
-          onClick={() => {
-            onStopProfile();
-            onClose();
-          }}
-          className="w-full px-3.5 py-2 flex items-center gap-2.5 hover:bg-[#340E1A]/60 text-[#FF7A90] text-left cursor-pointer"
-        >
-          <Power className="w-4 h-4 text-[#FF3B5C] shrink-0" />
-          <span className="font-semibold">
-            {config.windowActive ? 'Stop Profile' : 'Start Profile Window'}
-          </span>
-        </button>
+        <div className="py-0.5">
+          <MenuRow
+            onClick={() => {
+              onStopProfile();
+              onClose();
+            }}
+            icon={Power}
+            iconClass="text-[#FF3B5C]"
+            tileClass="bg-[#340E1A]"
+            label={config.windowActive ? 'Stop Profile' : 'Start Window'}
+            labelClass="text-[#FF7A90] font-semibold"
+            danger
+          />
+        </div>
       </div>
     </div>
   );

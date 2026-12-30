@@ -1,7 +1,25 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { AlertCircle, Globe, Loader2, RotateCw, ShieldCheck } from 'lucide-react';
+import { AlertCircle, ExternalLink, Globe, KeyRound, Loader2, RotateCw, ShieldCheck } from 'lucide-react';
 import type { SearchEngine } from '../../shared/types.ts';
 import { isElectronDesktop } from '../lib/desktopBridge.ts';
+
+function isAuthOrCaptchaUrl(urlStr: string): boolean {
+  const lower = urlStr.toLowerCase();
+  return [
+    'instagram.com/accounts',
+    'instagram.com/challenge',
+    'instagram.com/auth_platform',
+    'accountscenter.instagram.com',
+    'accounts.meta.com',
+    'facebook.com/login',
+    'facebook.com/checkpoint',
+    'accounts.google.com',
+    'recaptcha',
+    'challenges.cloudflare.com',
+    'hcaptcha.com',
+    'pr.social/login',
+  ].some((p) => lower.includes(p));
+}
 
 export function resolveUrlOrSearch(input: string, engine: SearchEngine): string {
   const trimmed = input.trim();
@@ -38,6 +56,7 @@ interface ElectronWebviewElement extends HTMLElement {
   canGoForward?: () => boolean;
   setZoomFactor?: (factor: number) => void;
   setAudioMuted?: (muted: boolean) => void;
+  getWebContentsId?: () => number;
 }
 
 interface IsolatedBrowserFrameProps {
@@ -45,13 +64,14 @@ interface IsolatedBrowserFrameProps {
   tabKey?: string;
   partition?: string;
   userAgent?: string;
+  forceMobileViewport?: boolean;
   muted?: boolean;
   url: string;
   zoomPercent: number;
   reloadNonce?: number;
   navCommand?: WebviewNavCommand | null;
   compact?: boolean;
-  onNavigateInProfile: (browserId: string, nextUrl: string) => void;
+  onNavigateInProfile: (browserId: string, nextUrl: string, tabKey?: string) => void;
   onPopupInProfile: (
     browserId: string,
     popupUrl: string,
@@ -72,6 +92,7 @@ export const IsolatedBrowserFrame: React.FC<IsolatedBrowserFrameProps> = ({
   tabKey = 'tab-1',
   partition,
   userAgent,
+  forceMobileViewport = false,
   muted = false,
   url,
   zoomPercent,
@@ -91,6 +112,7 @@ export const IsolatedBrowserFrame: React.FC<IsolatedBrowserFrameProps> = ({
   const [loadError, setLoadError] = useState<string | null>(null);
   const [domReady, setDomReady] = useState(false);
   const [containerWidth, setContainerWidth] = useState<number>(0);
+  const [containerHeight, setContainerHeight] = useState<number>(0);
 
   // Android 411dp Smallest Width (411x914 @ 1.75x = 720x1600 HD+ real mobile density)
   const ANDROID_DPI_WIDTH = 411;
@@ -102,17 +124,19 @@ export const IsolatedBrowserFrame: React.FC<IsolatedBrowserFrameProps> = ({
   const webviewRef = useRef<ElectronWebviewElement | null>(null);
   const lastCmdNonceRef = useRef<number>(0);
 
-  // Measure card/phone viewport width so both grid cards & full view match true 411dp Android density
+  // Measure card/phone viewport width & height so both grid cards & full view match true 411dp Android density
   useEffect(() => {
     const el = viewportBoxRef.current;
     if (!el) return;
-    const updateWidth = () => {
+    const updateSize = () => {
       const w = el.clientWidth;
+      const h = el.clientHeight;
       if (w > 0) setContainerWidth(w);
+      if (h > 0) setContainerHeight(h);
     };
-    updateWidth();
+    updateSize();
     if (typeof ResizeObserver === 'undefined') return;
-    const ro = new ResizeObserver(updateWidth);
+    const ro = new ResizeObserver(updateSize);
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
@@ -127,13 +151,30 @@ export const IsolatedBrowserFrame: React.FC<IsolatedBrowserFrameProps> = ({
   onHistoryRef.current = onNativeHistoryChange;
   onRealChromeRef.current = onOpenRealChrome;
 
+  const [authSyncNotice, setAuthSyncNotice] = useState<string | null>(null);
+
   const userZoom = Math.max(0.5, Math.min(2, zoomPercent / 100));
   const fitScale =
     containerWidth > 0 ? Math.max(0.35, Math.min(2.5, (containerWidth / ANDROID_DPI_WIDTH) * userZoom)) : userZoom;
+  // Keep native DPR === 1.0 and unclipped >=390px guest width in Electron <webview> from boot:
+  // when a grid card is narrower than targetGuestWidth, scale cleanly via host CSS transform
+  // instead of fractional setZoomFactor (which triggers mid-challenge DPR flips & clips Turnstile <300px).
+  const targetGuestWidth = forceMobileViewport
+    ? ANDROID_DPI_WIDTH
+    : Math.max(390, Math.round(ANDROID_DPI_WIDTH / userZoom));
+  const needsCssDownscale = electronMode && containerWidth > 0 && containerWidth < targetGuestWidth;
+  const needsCenteredMobileLock = electronMode && forceMobileViewport && containerWidth > targetGuestWidth;
+  const visualScale = needsCssDownscale ? Math.max(0.35, containerWidth / targetGuestWidth) : 1;
+  const isAuthPage = isAuthOrCaptchaUrl(safeUrl);
+  const effectiveZoomFactor = electronMode
+    ? forceMobileViewport || needsCssDownscale
+      ? 1
+      : userZoom
+    : fitScale;
 
-  const fitScaleRef = useRef(fitScale);
+  const fitScaleRef = useRef(effectiveZoomFactor);
   const mutedRef = useRef(muted);
-  fitScaleRef.current = fitScale;
+  fitScaleRef.current = effectiveZoomFactor;
   mutedRef.current = muted;
 
   const preloadUrl =
@@ -152,6 +193,44 @@ export const IsolatedBrowserFrame: React.FC<IsolatedBrowserFrameProps> = ({
     });
   }, [electronMode, browserId]);
 
+  // Reload webview automatically when Native Auth Window completes or Real Chrome cookies sync
+  useEffect(() => {
+    if (!electronMode || !window.desktopBridge) return;
+    const unsubAuth = window.desktopBridge.onAuthWindowDone?.((data) => {
+      if (data.browserId !== browserId) return;
+      const wv = webviewRef.current;
+      if (!wv) return;
+      if (data.cloudflareCleared) {
+        setAuthSyncNotice('Cloudflare check cleared!');
+        wv.reload?.();
+      } else if (data.loggedIn && safeUrl.toLowerCase().includes('instagram.com')) {
+        setAuthSyncNotice('Instagram session synced!');
+        void wv.loadURL?.('https://www.instagram.com/').catch(() => {});
+      } else {
+        wv.reload?.();
+      }
+      setTimeout(() => setAuthSyncNotice(null), 3500);
+    });
+    const unsubSync = window.desktopBridge.onChromeCookiesSynced?.((data) => {
+      if (data.browserId !== browserId) return;
+      const wv = webviewRef.current;
+      if (!wv) return;
+      if (data.hasInstagramAuth) {
+        setAuthSyncNotice(`Chrome login synced (${data.syncedCount} cookies)`);
+        if (safeUrl.toLowerCase().includes('instagram.com')) {
+          void wv.loadURL?.('https://www.instagram.com/').catch(() => {});
+        } else {
+          wv.reload?.();
+        }
+        setTimeout(() => setAuthSyncNotice(null), 4000);
+      }
+    });
+    return () => {
+      unsubAuth?.();
+      unsubSync?.();
+    };
+  }, [electronMode, browserId, safeUrl]);
+
   // Attach native <webview> event listeners ONCE per mounted webview instance
   useEffect(() => {
     if (!electronMode) return;
@@ -164,28 +243,52 @@ export const IsolatedBrowserFrame: React.FC<IsolatedBrowserFrameProps> = ({
       } catch {}
     };
 
+    let loadingGuardTimer: ReturnType<typeof setTimeout> | null = null;
+    const clearLoadingGuard = () => {
+      if (loadingGuardTimer) {
+        clearTimeout(loadingGuardTimer);
+        loadingGuardTimer = null;
+      }
+    };
     const handleStart = () => {
       setLoading(true);
       setLoadError(null);
+      clearLoadingGuard();
+      loadingGuardTimer = setTimeout(() => {
+        setLoading(false);
+      }, 4500);
     };
     const handleStop = () => {
+      clearLoadingGuard();
       setLoading(false);
       syncHistoryFlags();
     };
+    let registeredWcId: number | null = null;
     const handleDomReady = () => {
+      clearLoadingGuard();
       setDomReady(true);
       setLoading(false);
       try {
         wv.setZoomFactor?.(fitScaleRef.current);
         wv.setAudioMuted?.(mutedRef.current);
+        const wcId = wv.getWebContentsId?.();
+        if (typeof wcId === 'number' && Number.isFinite(wcId)) {
+          registeredWcId = wcId;
+          void window.desktopBridge?.registerWebview?.({
+            browserId,
+            tabKey,
+            webContentsId: wcId,
+            isPrimary: tabKey !== 'worker-tab-2',
+          });
+        }
       } catch {}
       syncHistoryFlags();
     };
     const handleNav = (ev: Event & { url?: string }) => {
       const nextUrl = ev.url || wv.getURL?.() || '';
-      if (nextUrl && /^https?:\/\//i.test(nextUrl)) {
+      if (nextUrl && /^https?:\/\//i.test(nextUrl) && nextUrl !== lastCommittedUrlRef.current) {
         lastCommittedUrlRef.current = nextUrl;
-        onNavRef.current(browserId, nextUrl);
+        onNavRef.current(browserId, nextUrl, tabKey);
       }
       syncHistoryFlags();
     };
@@ -194,6 +297,7 @@ export const IsolatedBrowserFrame: React.FC<IsolatedBrowserFrameProps> = ({
     ) => {
       // Ignore benign -3 ERR_ABORTED fired during normal redirects (YouTube, Google, Instagram)
       if (ev.errorCode === -3 || ev.isMainFrame === false) return;
+      clearLoadingGuard();
       setLoading(false);
       setLoadError(ev.errorDescription || `Load failed (code ${ev.errorCode ?? 'unknown'})`);
     };
@@ -207,6 +311,7 @@ export const IsolatedBrowserFrame: React.FC<IsolatedBrowserFrameProps> = ({
 
     wv.addEventListener('did-start-loading', handleStart);
     wv.addEventListener('did-stop-loading', handleStop);
+    wv.addEventListener('did-finish-load', handleStop);
     wv.addEventListener('dom-ready', handleDomReady);
     wv.addEventListener('did-navigate', handleNav);
     wv.addEventListener('did-navigate-in-page', handleNav);
@@ -214,8 +319,17 @@ export const IsolatedBrowserFrame: React.FC<IsolatedBrowserFrameProps> = ({
     wv.addEventListener('render-process-gone', handleCrash);
 
     return () => {
+      clearLoadingGuard();
+      if (registeredWcId !== null) {
+        void window.desktopBridge?.unregisterWebview?.({
+          browserId,
+          tabKey,
+          webContentsId: registeredWcId,
+        });
+      }
       wv.removeEventListener('did-start-loading', handleStart);
       wv.removeEventListener('did-stop-loading', handleStop);
+      wv.removeEventListener('did-finish-load', handleStop);
       wv.removeEventListener('dom-ready', handleDomReady);
       wv.removeEventListener('did-navigate', handleNav);
       wv.removeEventListener('did-navigate-in-page', handleNav);
@@ -271,10 +385,10 @@ export const IsolatedBrowserFrame: React.FC<IsolatedBrowserFrameProps> = ({
   useEffect(() => {
     if (!electronMode || !domReady) return;
     try {
-      webviewRef.current?.setZoomFactor?.(fitScale);
+      webviewRef.current?.setZoomFactor?.(effectiveZoomFactor);
       webviewRef.current?.setAudioMuted?.(muted);
     } catch {}
-  }, [electronMode, domReady, fitScale, muted]);
+  }, [electronMode, domReady, effectiveZoomFactor, muted]);
 
   // Cloud web proxy loading reset & postMessage bridge
   useEffect(() => {
@@ -309,7 +423,7 @@ export const IsolatedBrowserFrame: React.FC<IsolatedBrowserFrameProps> = ({
   return (
     <div className="relative flex-1 w-full h-full bg-[#070A11] overflow-hidden flex flex-col">
       {loading && (
-        <div className="absolute inset-x-0 top-0 z-20 flex items-center gap-1.5 px-2.5 py-1 bg-[#081324]/95 border-b border-[#38BDF8]/40 text-[10px] font-mono text-[#00E5FF]">
+        <div className="absolute inset-x-0 top-0 z-20 pointer-events-none flex items-center gap-1.5 px-2.5 py-1 bg-[#081324]/90 border-b border-[#38BDF8]/40 text-[10px] font-mono text-[#00E5FF]">
           <Loader2 className="w-3 h-3 animate-spin shrink-0" />
           <span className="truncate">Loading {safeUrl.replace(/^https?:\/\//, '')}…</span>
         </div>
@@ -321,34 +435,111 @@ export const IsolatedBrowserFrame: React.FC<IsolatedBrowserFrameProps> = ({
             <AlertCircle className="w-3.5 h-3.5 shrink-0" />
             <span className="truncate">{loadError}</span>
           </span>
-          <button
-            type="button"
-            onClick={() => {
-              setLoadError(null);
-              webviewRef.current?.reload?.();
-            }}
-            className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#FF3B5C] text-white text-[10px] font-bold shrink-0 cursor-pointer"
-          >
-            <RotateCw className="w-3 h-3" />
-            Retry
-          </button>
+          <div className="flex items-center gap-1.5 shrink-0">
+            {onOpenRealChrome && (
+              <button
+                type="button"
+                onClick={() => onOpenRealChrome(browserId, safeUrl)}
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#38BDF8] text-[#070A11] text-[10px] font-bold cursor-pointer"
+              >
+                Real Chrome
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                setLoadError(null);
+                webviewRef.current?.reload?.();
+              }}
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#FF3B5C] text-white text-[10px] font-bold cursor-pointer"
+            >
+              <RotateCw className="w-3 h-3" />
+              Retry
+            </button>
+          </div>
         </div>
       )}
 
-      <div ref={viewportBoxRef} className="relative flex-1 w-full h-full overflow-hidden bg-white">
+      {electronMode && isAuthPage && tabKey !== 'worker-tab-2' && (
+        <div className="px-2 py-1 bg-[#0C182C] border-b border-[#38BDF8]/40 flex items-center justify-between gap-1.5 text-[9.5px] shrink-0 z-20">
+          <span className="text-[#94A3B8] truncate font-mono">
+            {authSyncNotice || 'Captcha loop? Solve cleanly:'}
+          </span>
+          <div className="flex items-center gap-1 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                void window.desktopBridge?.openAuthWindow?.({
+                  browserId,
+                  partition: effectivePartition,
+                  url: safeUrl,
+                });
+              }}
+              title="Open 100% Native Login Window (shares this profile session)"
+              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#00F5B8] text-[#070A11] font-bold hover:brightness-110 cursor-pointer"
+            >
+              <KeyRound className="w-2.5 h-2.5" />
+              100% Login
+            </button>
+            {onOpenRealChrome && (
+              <button
+                type="button"
+                onClick={() => onOpenRealChrome(browserId, safeUrl)}
+                title="Open Real Chrome & Auto-Sync Login Cookies"
+                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#38BDF8] text-[#070A11] font-bold hover:brightness-110 cursor-pointer"
+              >
+                <ExternalLink className="w-2.5 h-2.5" />
+                Chrome Sync
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      <div
+        ref={viewportBoxRef}
+        className={`relative flex-1 w-full h-full overflow-hidden ${
+          needsCenteredMobileLock ? 'bg-[#060911] flex justify-center' : 'bg-white'
+        }`}
+      >
         {electronMode ? (
-          // Real Native Chromium <webview> (411dp Android density on 720x1600 HD+ bound to persist:browser-XX)
+          // Real Native Chromium <webview> (unclipped >=390px guest @ 1.0 DPR scaled cleanly inside card via CSS)
           React.createElement('webview', {
             key: `${browserId}:${tabKey}`,
+            'data-browser-id': browserId,
+            'data-tab-key': tabKey,
             ref: (el: ElectronWebviewElement | null) => {
               webviewRef.current = el;
             },
             src: initialSrcRef.current,
             partition: effectivePartition,
-            useragent: userAgent || undefined,
             preload: preloadUrl || undefined,
-            webpreferences: 'contextIsolation=yes,nodeIntegration=no,backgroundThrottling=no',
-            style: { width: '100%', height: '100%', display: 'flex', border: '0' },
+            useragent: userAgent || undefined,
+            allowpopups: 'true',
+            plugins: 'true',
+            webpreferences: 'contextIsolation=yes,nodeIntegration=no,sandbox=yes,plugins=yes,backgroundThrottling=no',
+            style: needsCssDownscale
+              ? {
+                  position: 'absolute',
+                  top: 0,
+                  left: 0,
+                  width: `${targetGuestWidth}px`,
+                  height: `${Math.ceil(Math.max(containerHeight, 440) / visualScale)}px`,
+                  transform: `scale(${visualScale})`,
+                  transformOrigin: 'top left',
+                  display: 'flex',
+                  border: '0',
+                }
+              : needsCenteredMobileLock
+                ? {
+                    width: `${targetGuestWidth}px`,
+                    maxWidth: `${targetGuestWidth}px`,
+                    height: '100%',
+                    display: 'flex',
+                    border: '0',
+                    backgroundColor: '#ffffff',
+                  }
+                : { width: '100%', height: '100%', display: 'flex', border: '0' },
           })
         ) : (
           <iframe

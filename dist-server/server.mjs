@@ -5,6 +5,7 @@ import fs3 from "node:fs";
 
 // server/automation/AutomationManager.ts
 import { EventEmitter } from "node:events";
+import net2 from "node:net";
 import os from "node:os";
 
 // shared/platforms.ts
@@ -149,6 +150,11 @@ var TASK_SITES = {
         description: "Scan VK cabinet for eligible Like tasks, open VK target in Tab 2, click Like, confirm on Tab 1.",
         targetDomain: "vk.com"
       }
+    ],
+    upcomingTasks: [
+      { key: "vboost_yt_view", label: "YT View", network: "YouTube", etaLabel: "SOON" },
+      { key: "vboost_ok_like", label: "OK Like", network: "OK.ru", etaLabel: "SOON" },
+      { key: "vboost_ig_view", label: "IG View", network: "Instagram", etaLabel: "SOON" }
     ]
   },
   VKTARGET: {
@@ -239,18 +245,30 @@ function createEmptyProxyConfig() {
   };
 }
 var DEVICE_CATALOG = [
-  { brand: "Samsung", label: "Galaxy A15 (411dp \xB7 720\xD71600)", model: "Samsung Galaxy A15", code: "SM-A155F", w: 411, h: 914, dpr: 1.75, ramGb: 8, cpuCores: 8, android: "14", chrome: "131.0.6778.135" },
-  { brand: "Xiaomi", label: "Redmi 13C (411dp \xB7 720\xD71600)", model: "Redmi 13C", code: "23100RN82L", w: 411, h: 914, dpr: 1.75, ramGb: 8, cpuCores: 8, android: "14", chrome: "131.0.6778.104" },
-  { brand: "Samsung", label: "Galaxy S24 (411dp \xB7 720\xD71600)", model: "Samsung Galaxy S24", code: "SM-S921B", w: 411, h: 914, dpr: 1.75, ramGb: 8, cpuCores: 8, android: "14", chrome: "131.0.6778.135" },
-  { brand: "OnePlus", label: "OnePlus Nord (411dp \xB7 720\xD71600)", model: "OnePlus Nord CE 4", code: "CPH2613", w: 411, h: 914, dpr: 1.75, ramGb: 8, cpuCores: 8, android: "14", chrome: "131.0.6778.104" },
-  { brand: "vivo", label: "vivo Y28 (411dp \xB7 720\xD71600)", model: "vivo Y28", code: "V2352", w: 411, h: 914, dpr: 1.75, ramGb: 8, cpuCores: 8, android: "14", chrome: "130.0.6723.107" },
-  { brand: "OPPO", label: "OPPO A38 (411dp \xB7 720\xD71600)", model: "OPPO A38", code: "CPH2579", w: 411, h: 914, dpr: 1.75, ramGb: 8, cpuCores: 8, android: "14", chrome: "131.0.6778.135" },
-  { brand: "realme", label: "realme C67 (411dp \xB7 720\xD71600)", model: "realme C67", code: "RMX3890", w: 411, h: 914, dpr: 1.75, ramGb: 8, cpuCores: 8, android: "14", chrome: "130.0.6723.107" },
-  { brand: "Motorola", label: "Moto G34 (411dp \xB7 720\xD71600)", model: "Motorola Moto G34", code: "XT2363-2", w: 411, h: 914, dpr: 1.75, ramGb: 8, cpuCores: 8, android: "14", chrome: "131.0.6778.81" },
-  { brand: "Google", label: "Pixel 8a (411dp \xB7 720\xD71600)", model: "Google Pixel 8a", code: "Pixel 8a", w: 411, h: 914, dpr: 1.75, ramGb: 8, cpuCores: 8, android: "14", chrome: "131.0.6778.135" },
-  { brand: "POCO", label: "POCO C65 (411dp \xB7 720\xD71600)", model: "POCO C65", code: "2310FPCA4G", w: 411, h: 914, dpr: 1.75, ramGb: 8, cpuCores: 8, android: "14", chrome: "130.0.6723.86" },
-  { brand: "HONOR", label: "HONOR X7b (411dp \xB7 720\xD71600)", model: "HONOR X7b", code: "CLK-LX1", w: 411, h: 914, dpr: 1.75, ramGb: 8, cpuCores: 8, android: "14", chrome: "131.0.6778.104" },
-  { brand: "Nothing", label: "CMF Phone 1 (411dp \xB7 720\xD71600)", model: "CMF Phone 1", code: "A015", w: 411, h: 914, dpr: 1.75, ramGb: 8, cpuCores: 8, android: "14", chrome: "131.0.6778.135" }
+  { brand: "Samsung", label: "Galaxy A15 (411\xD7914)", model: "Samsung Galaxy A15", code: "SM-A155F", w: 411, h: 914, dpr: 1.75, ramGb: 8, cpuCores: 8, android: "14", chrome: "131.0.6778.135" },
+  { brand: "Xiaomi", label: "Redmi 13C (411\xD7914)", model: "Redmi 13C", code: "23100RN82L", w: 411, h: 914, dpr: 1.75, ramGb: 8, cpuCores: 8, android: "14", chrome: "131.0.6778.104" },
+  { brand: "Samsung", label: "Galaxy S24 (411\xD7914)", model: "Samsung Galaxy S24", code: "SM-S921B", w: 411, h: 914, dpr: 1.75, ramGb: 8, cpuCores: 8, android: "15", chrome: "132.0.6834.120" },
+  { brand: "OnePlus", label: "OnePlus Nord CE 4 (411\xD7914)", model: "OnePlus Nord CE 4", code: "CPH2613", w: 411, h: 914, dpr: 1.75, ramGb: 8, cpuCores: 8, android: "14", chrome: "131.0.6778.104" },
+  { brand: "vivo", label: "vivo Y28 (411\xD7914)", model: "vivo Y28", code: "V2352", w: 411, h: 914, dpr: 1.75, ramGb: 8, cpuCores: 8, android: "14", chrome: "130.0.6723.107" },
+  { brand: "OPPO", label: "OPPO A38 (411\xD7914)", model: "OPPO A38", code: "CPH2579", w: 411, h: 914, dpr: 1.75, ramGb: 6, cpuCores: 8, android: "14", chrome: "131.0.6778.135" },
+  { brand: "realme", label: "realme C67 (411\xD7914)", model: "realme C67", code: "RMX3890", w: 411, h: 914, dpr: 1.75, ramGb: 8, cpuCores: 8, android: "14", chrome: "130.0.6723.107" },
+  { brand: "Motorola", label: "Moto G34 (411\xD7914)", model: "Motorola Moto G34", code: "XT2363-2", w: 411, h: 914, dpr: 1.75, ramGb: 8, cpuCores: 8, android: "14", chrome: "131.0.6778.81" },
+  { brand: "Google", label: "Pixel 8a (412\xD7915)", model: "Google Pixel 8a", code: "Pixel 8a", w: 412, h: 915, dpr: 2, ramGb: 8, cpuCores: 8, android: "15", chrome: "132.0.6834.120" },
+  { brand: "POCO", label: "POCO C65 (411\xD7914)", model: "POCO C65", code: "2310FPCA4G", w: 411, h: 914, dpr: 1.75, ramGb: 6, cpuCores: 8, android: "14", chrome: "130.0.6723.86" },
+  { brand: "HONOR", label: "HONOR X7b (411\xD7914)", model: "HONOR X7b", code: "CLK-LX1", w: 411, h: 914, dpr: 1.75, ramGb: 8, cpuCores: 8, android: "14", chrome: "131.0.6778.104" },
+  { brand: "Nothing", label: "CMF Phone 1 (411\xD7914)", model: "CMF Phone 1", code: "A015", w: 411, h: 914, dpr: 2, ramGb: 8, cpuCores: 8, android: "14", chrome: "131.0.6778.135" },
+  { brand: "Samsung", label: "Galaxy S24 Ultra (412\xD7915)", model: "Samsung Galaxy S24 Ultra", code: "SM-S928B", w: 412, h: 915, dpr: 2, ramGb: 12, cpuCores: 8, android: "15", chrome: "132.0.6834.120" },
+  { brand: "Google", label: "Pixel 9 Pro (412\xD7915)", model: "Google Pixel 9 Pro", code: "Pixel 9 Pro", w: 412, h: 915, dpr: 2, ramGb: 16, cpuCores: 8, android: "15", chrome: "132.0.6834.120" },
+  { brand: "Xiaomi", label: "Redmi Note 13 Pro (393\xD7873)", model: "Redmi Note 13 Pro", code: "2312DRA50G", w: 393, h: 873, dpr: 2, ramGb: 12, cpuCores: 8, android: "14", chrome: "131.0.6778.135" },
+  { brand: "OnePlus", label: "OnePlus 12 (412\xD7915)", model: "OnePlus 12", code: "CPH2581", w: 412, h: 915, dpr: 2, ramGb: 16, cpuCores: 8, android: "15", chrome: "132.0.6834.120" },
+  { brand: "Xiaomi", label: "Xiaomi 14 (393\xD7851)", model: "Xiaomi 14", code: "23127PN0CG", w: 393, h: 851, dpr: 2, ramGb: 12, cpuCores: 8, android: "15", chrome: "132.0.6834.120" },
+  { brand: "Samsung", label: "Galaxy A55 5G (390\xD7844)", model: "Samsung Galaxy A55", code: "SM-A556B", w: 390, h: 844, dpr: 2, ramGb: 8, cpuCores: 8, android: "14", chrome: "131.0.6778.135" },
+  { brand: "POCO", label: "POCO X6 Pro (393\xD7873)", model: "POCO X6 Pro", code: "2311DRK48G", w: 393, h: 873, dpr: 2, ramGb: 12, cpuCores: 8, android: "14", chrome: "131.0.6778.104" },
+  { brand: "realme", label: "realme GT 6 (412\xD7915)", model: "realme GT 6", code: "RMX3851", w: 412, h: 915, dpr: 2, ramGb: 12, cpuCores: 8, android: "14", chrome: "131.0.6778.135" },
+  { brand: "OPPO", label: "OPPO Reno 11 (390\xD7844)", model: "OPPO Reno 11 5G", code: "CPH2599", w: 390, h: 844, dpr: 2, ramGb: 12, cpuCores: 8, android: "14", chrome: "131.0.6778.104" },
+  { brand: "vivo", label: "vivo V30 5G (390\xD7844)", model: "vivo V30 5G", code: "V2318", w: 390, h: 844, dpr: 2, ramGb: 12, cpuCores: 8, android: "14", chrome: "131.0.6778.104" },
+  { brand: "Apple", label: "iPhone 15 Pro (393\xD7852)", model: "Apple iPhone 15 Pro", code: "iPhone16,1", w: 393, h: 852, dpr: 3, ramGb: 8, cpuCores: 6, android: "17.6", chrome: "131.0.6778.135", osLabel: "iOS 17.6" },
+  { brand: "Samsung", label: "Galaxy A34 (360\xD7800)", model: "Samsung Galaxy A34", code: "SM-A346B", w: 360, h: 800, dpr: 2, ramGb: 6, cpuCores: 8, android: "13", chrome: "129.0.6668.100" }
 ];
 function buildStealthForDeviceIndex(deviceIndex) {
   const device = DEVICE_CATALOG[(deviceIndex % DEVICE_CATALOG.length + DEVICE_CATALOG.length) % DEVICE_CATALOG.length];
@@ -276,15 +294,247 @@ function buildStealthForDeviceIndex(deviceIndex) {
     }
   };
 }
+function buildDefaultBrowserSeeds() {
+  const siteAssignments = [
+    {
+      name: "PR Social #1",
+      site: "PR_SOCIAL",
+      mode: "MULTI",
+      singleTaskKey: "pr_surfing",
+      enabledTaskKeys: ["ig_follow", "pr_surfing"],
+      lockedTaskKeys: ["yt_comment"],
+      automationLocked: false
+    },
+    {
+      name: "PR Social #2",
+      site: "PR_SOCIAL",
+      mode: "SINGLE",
+      singleTaskKey: "pr_surfing",
+      enabledTaskKeys: ["pr_surfing"],
+      lockedTaskKeys: ["ig_follow"],
+      automationLocked: false
+    },
+    { name: "Turbo Boost #1", site: "TURBO_BONUS", mode: "MULTI", singleTaskKey: "ig_follow", enabledTaskKeys: ["ig_follow", "ig_like"], lockedTaskKeys: [], automationLocked: false },
+    { name: "Aviso #1", site: "AVISO", mode: "MULTI", singleTaskKey: "aviso_video", enabledTaskKeys: ["aviso_video", "aviso_surfing"], lockedTaskKeys: [], automationLocked: false },
+    { name: "SEO-Fast #1", site: "SEO_FAST", mode: "MULTI", singleTaskKey: "seofast_video", enabledTaskKeys: ["seofast_video", "seofast_surfing"], lockedTaskKeys: [], automationLocked: false },
+    { name: "VBoost #1", site: "VBOOST", mode: "SINGLE", singleTaskKey: "vboost_vk_like", enabledTaskKeys: ["vboost_vk_like"], lockedTaskKeys: [], automationLocked: false },
+    { name: "VKTarget #1", site: "VKTARGET", mode: "MULTI", singleTaskKey: "vktarget_vk", enabledTaskKeys: ["vktarget_vk", "vktarget_youtube", "vktarget_telegram"], lockedTaskKeys: ["vktarget_tiktok", "vktarget_twitter"], automationLocked: false },
+    { name: "PR Social #3", site: "PR_SOCIAL", mode: "MULTI", singleTaskKey: "yt_subscribe", enabledTaskKeys: ["yt_subscribe", "yt_comment"], lockedTaskKeys: [], automationLocked: true },
+    { name: "Turbo Boost #2", site: "TURBO_BONUS", mode: "SINGLE", singleTaskKey: "ig_like", enabledTaskKeys: ["ig_like"], lockedTaskKeys: ["ig_follow"], automationLocked: false },
+    { name: "Aviso #2", site: "AVISO", mode: "SINGLE", singleTaskKey: "aviso_video", enabledTaskKeys: ["aviso_video"], lockedTaskKeys: ["aviso_surfing"], automationLocked: false },
+    { name: "SEO-Fast #2", site: "SEO_FAST", mode: "SINGLE", singleTaskKey: "seofast_surfing", enabledTaskKeys: ["seofast_surfing"], lockedTaskKeys: [], automationLocked: false },
+    { name: "VBoost #2", site: "VBOOST", mode: "SINGLE", singleTaskKey: "vboost_vk_like", enabledTaskKeys: ["vboost_vk_like"], lockedTaskKeys: [], automationLocked: true },
+    { name: "VKTarget #2", site: "VKTARGET", mode: "MULTI", singleTaskKey: "vktarget_youtube", enabledTaskKeys: ["vktarget_youtube", "vktarget_reddit", "vktarget_vimeo"], lockedTaskKeys: ["vktarget_ok"], automationLocked: false },
+    { name: "PR Social #4", site: "PR_SOCIAL", mode: "MULTI", singleTaskKey: "ig_follow", enabledTaskKeys: ["ig_follow", "ig_like", "pr_surfing"], lockedTaskKeys: [], automationLocked: false },
+    { name: "Aviso #3", site: "AVISO", mode: "MULTI", singleTaskKey: "aviso_video", enabledTaskKeys: ["aviso_video", "aviso_surfing"], lockedTaskKeys: [], automationLocked: false },
+    { name: "Turbo Boost #3", site: "TURBO_BONUS", mode: "MULTI", singleTaskKey: "ig_follow", enabledTaskKeys: ["ig_follow", "ig_like"], lockedTaskKeys: [], automationLocked: false },
+    { name: "SEO-Fast #3", site: "SEO_FAST", mode: "MULTI", singleTaskKey: "seofast_video", enabledTaskKeys: ["seofast_video", "seofast_surfing"], lockedTaskKeys: [], automationLocked: false },
+    { name: "VKTarget #3", site: "VKTARGET", mode: "MULTI", singleTaskKey: "vktarget_telegram", enabledTaskKeys: ["vktarget_vk", "vktarget_soundcloud", "vktarget_telegram"], lockedTaskKeys: [], automationLocked: false },
+    { name: "VBoost #3", site: "VBOOST", mode: "SINGLE", singleTaskKey: "vboost_vk_like", enabledTaskKeys: ["vboost_vk_like"], lockedTaskKeys: [], automationLocked: false },
+    { name: "PR Social #5", site: "PR_SOCIAL", mode: "SINGLE", singleTaskKey: "yt_comment", enabledTaskKeys: ["yt_comment"], lockedTaskKeys: ["ig_follow", "ig_like"], automationLocked: true }
+  ];
+  return siteAssignments.map((assignment, idx) => {
+    const slotNumber = idx + 1;
+    const padded = String(slotNumber).padStart(2, "0");
+    const browserId = `browser-${padded}`;
+    const { stealth } = buildStealthForDeviceIndex(idx);
+    const proxyConfig = {
+      ...createEmptyProxyConfig(),
+      ...assignment.proxy ?? {}
+    };
+    return {
+      slotNumber,
+      browserId,
+      name: assignment.name,
+      partition: `persist:${browserId}`,
+      accentColor: TASK_SITES[assignment.site].accentColor,
+      site: assignment.site,
+      mode: assignment.mode,
+      singleTaskKey: assignment.singleTaskKey,
+      enabledTaskKeys: assignment.enabledTaskKeys,
+      lockedTaskKeys: assignment.lockedTaskKeys,
+      automationLocked: assignment.automationLocked,
+      stealth,
+      proxyConfig
+    };
+  });
+}
 
 // server/db.ts
 import fs from "node:fs";
+import { createRequire } from "node:module";
 import path from "node:path";
-import { DatabaseSync } from "node:sqlite";
 var DATA_DIR = process.env.APP_DATA_DIR ? path.resolve(process.env.APP_DATA_DIR) : path.resolve(process.cwd(), "data");
 var DB_PATH = path.join(DATA_DIR, "24moneybd.db");
+var JSON_STORE_PATH = path.join(DATA_DIR, "24moneybd-store.json");
 var db = null;
-var currentJournalMode = "wal";
+var usingJsonFallback = false;
+var currentJournalMode = "WAL";
+var sqliteProbeAttempted = false;
+var cachedSqliteCtor = null;
+var jsonState = null;
+var jsonWriteTimer = null;
+function buildDefaultSettings() {
+  return {
+    speedMode: "V13_FAST",
+    humanMode: true,
+    followLimitsEnabled: false,
+    hourlyLimit: 45,
+    dailyLimit: 300,
+    igHourlyLimit: 15,
+    igDailyLimit: 100,
+    ttHourlyLimit: 20,
+    ttDailyLimit: 120,
+    noTaskWaitEnabled: false,
+    noTaskWaitSeconds: 120,
+    adBlockerEnabled: true,
+    liteModeEnabled: false,
+    showSystemHud: true,
+    backgroundKeepAlive: true,
+    defaultSearchEngine: "google",
+    watchdogIntervalSec: 30,
+    stallThresholdSec: 180
+  };
+}
+function getSqliteCtor() {
+  if (sqliteProbeAttempted) return cachedSqliteCtor;
+  sqliteProbeAttempted = true;
+  if (process.versions.electron) {
+    cachedSqliteCtor = null;
+    return null;
+  }
+  try {
+    const req = createRequire(import.meta.url);
+    const mod = req("node:sqlite");
+    if (mod && typeof mod.DatabaseSync === "function") {
+      cachedSqliteCtor = mod.DatabaseSync;
+    }
+  } catch {
+    cachedSqliteCtor = null;
+  }
+  return cachedSqliteCtor;
+}
+function ensureDataDir() {
+  if (!fs.existsSync(DATA_DIR)) {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+  }
+}
+function flushJsonStoreSync() {
+  if (!jsonState) return;
+  try {
+    ensureDataDir();
+    const tmpPath = `${JSON_STORE_PATH}.tmp`;
+    fs.writeFileSync(tmpPath, JSON.stringify(jsonState), "utf8");
+    fs.renameSync(tmpPath, JSON_STORE_PATH);
+  } catch {
+    try {
+      fs.writeFileSync(JSON_STORE_PATH, JSON.stringify(jsonState), "utf8");
+    } catch {
+    }
+  }
+}
+function scheduleJsonFlush(immediate = false) {
+  if (immediate) {
+    if (jsonWriteTimer) {
+      clearTimeout(jsonWriteTimer);
+      jsonWriteTimer = null;
+    }
+    flushJsonStoreSync();
+    return;
+  }
+  if (jsonWriteTimer) return;
+  jsonWriteTimer = setTimeout(() => {
+    jsonWriteTimer = null;
+    flushJsonStoreSync();
+  }, 150);
+}
+function buildInitialProfilesFromSeeds(limit) {
+  const defaultLoggedIn = {
+    PR_SOCIAL: true,
+    TURBO_BONUS: true,
+    AVISO: true,
+    SEO_FAST: true,
+    VBOOST: true,
+    VKTARGET: true
+  };
+  const allSeeds = buildDefaultBrowserSeeds();
+  const seedsToUse = typeof limit === "number" && limit > 0 ? allSeeds.slice(0, limit) : allSeeds;
+  return seedsToUse.map((seed) => {
+    const meta = buildDefaultMeta(seed.site, seed.accentColor, seed.proxyConfig);
+    const proxyUrl = seed.proxyConfig.enabled && seed.proxyConfig.host && seed.proxyConfig.port ? `${seed.proxyConfig.protocol}://${seed.proxyConfig.host}:${seed.proxyConfig.port}` : "";
+    return {
+      browserId: seed.browserId,
+      slotNumber: seed.slotNumber,
+      name: seed.name,
+      partition: seed.partition,
+      accentColor: meta.accentColor,
+      windowActive: true,
+      muted: false,
+      desktopSite: false,
+      countdownStop: true,
+      pageZoom: 100,
+      proxyUrl,
+      proxyConfig: seed.proxyConfig,
+      stealth: {
+        ...seed.stealth,
+        webdriver: false,
+        mutedAutoplay: true
+      },
+      site: seed.site,
+      mode: seed.mode,
+      singleTaskKey: seed.singleTaskKey,
+      enabledTaskKeys: [...seed.enabledTaskKeys],
+      lockedTaskKeys: [...seed.lockedTaskKeys],
+      automationLocked: seed.automationLocked,
+      sessionCompleted: 0,
+      totalCompleted: 0,
+      skippedCount: 0,
+      hourlyCount: 0,
+      dailyCount: 0,
+      loggedInSites: { ...defaultLoggedIn },
+      socialLogins: meta.socialLogins,
+      tabs: meta.tabs,
+      bookmarks: meta.bookmarks,
+      history: meta.history
+    };
+  });
+}
+function ensureJsonStore() {
+  if (jsonState) return jsonState;
+  ensureDataDir();
+  try {
+    if (fs.existsSync(JSON_STORE_PATH)) {
+      const raw = fs.readFileSync(JSON_STORE_PATH, "utf8");
+      const parsed = JSON.parse(raw);
+      const existingProfiles = Array.isArray(parsed.profiles) ? parsed.profiles.map(normalizeProfileObject) : [];
+      const alreadySeeded = typeof parsed.seededDefaults === "boolean" ? parsed.seededDefaults : existingProfiles.length > 0;
+      const initialProfiles = !alreadySeeded && existingProfiles.length === 0 ? buildInitialProfilesFromSeeds(1) : existingProfiles;
+      jsonState = {
+        profiles: initialProfiles,
+        settings: normalizeSettingsObject(parsed.settings),
+        logs: Array.isArray(parsed.logs) ? parsed.logs.slice(0, 1500) : [],
+        nextLogId: typeof parsed.nextLogId === "number" && parsed.nextLogId > 0 ? parsed.nextLogId : 1,
+        partitionCookies: parsed.partitionCookies && typeof parsed.partitionCookies === "object" ? parsed.partitionCookies : {},
+        seededDefaults: true
+      };
+      if (!alreadySeeded && initialProfiles.length > 0) {
+        flushJsonStoreSync();
+      }
+      return jsonState;
+    }
+  } catch {
+  }
+  jsonState = {
+    profiles: buildInitialProfilesFromSeeds(1),
+    settings: buildDefaultSettings(),
+    logs: [],
+    nextLogId: 1,
+    partitionCookies: {},
+    seededDefaults: true
+  };
+  flushJsonStoreSync();
+  return jsonState;
+}
 function buildDefaultSocialLogins() {
   const map = {};
   for (const s of SOCIAL_LOGINS_CATALOG) {
@@ -318,105 +568,272 @@ function buildDefaultMeta(site, accentColor, proxyConfig) {
     history: []
   };
 }
+function normalizeSettingsObject(raw) {
+  const base = buildDefaultSettings();
+  if (!raw) return base;
+  const rawSpeed = raw.speedMode === "BALANCED_V13" ? "V13_FAST" : raw.speedMode;
+  const validSpeeds = ["FAST", "V13_FAST", "SLOW"];
+  const validEngines = ["google", "duckduckgo", "bing", "brave"];
+  return {
+    speedMode: rawSpeed && validSpeeds.includes(rawSpeed) ? rawSpeed : base.speedMode,
+    humanMode: typeof raw.humanMode === "boolean" ? raw.humanMode : base.humanMode,
+    followLimitsEnabled: typeof raw.followLimitsEnabled === "boolean" ? raw.followLimitsEnabled : base.followLimitsEnabled,
+    hourlyLimit: typeof raw.hourlyLimit === "number" ? raw.hourlyLimit : base.hourlyLimit,
+    dailyLimit: typeof raw.dailyLimit === "number" ? raw.dailyLimit : base.dailyLimit,
+    igHourlyLimit: typeof raw.igHourlyLimit === "number" ? raw.igHourlyLimit : base.igHourlyLimit,
+    igDailyLimit: typeof raw.igDailyLimit === "number" ? raw.igDailyLimit : base.igDailyLimit,
+    ttHourlyLimit: typeof raw.ttHourlyLimit === "number" ? raw.ttHourlyLimit : base.ttHourlyLimit,
+    ttDailyLimit: typeof raw.ttDailyLimit === "number" ? raw.ttDailyLimit : base.ttDailyLimit,
+    noTaskWaitEnabled: typeof raw.noTaskWaitEnabled === "boolean" ? raw.noTaskWaitEnabled : base.noTaskWaitEnabled,
+    noTaskWaitSeconds: typeof raw.noTaskWaitSeconds === "number" && Number.isFinite(raw.noTaskWaitSeconds) ? Math.max(5, Math.min(600, Math.round(raw.noTaskWaitSeconds))) : base.noTaskWaitSeconds,
+    adBlockerEnabled: typeof raw.adBlockerEnabled === "boolean" ? raw.adBlockerEnabled : base.adBlockerEnabled,
+    liteModeEnabled: typeof raw.liteModeEnabled === "boolean" ? raw.liteModeEnabled : base.liteModeEnabled,
+    showSystemHud: typeof raw.showSystemHud === "boolean" ? raw.showSystemHud : base.showSystemHud,
+    backgroundKeepAlive: typeof raw.backgroundKeepAlive === "boolean" ? raw.backgroundKeepAlive : base.backgroundKeepAlive,
+    defaultSearchEngine: raw.defaultSearchEngine && validEngines.includes(raw.defaultSearchEngine) ? raw.defaultSearchEngine : base.defaultSearchEngine,
+    watchdogIntervalSec: 30,
+    stallThresholdSec: 180
+  };
+}
+function normalizeProfileObject(profile) {
+  const site = profile.site in TASK_SITES ? profile.site : "PR_SOCIAL";
+  const fallbackMeta = buildDefaultMeta(site);
+  const validKeys = new Set(getValidTaskKeysForSite(site));
+  const cleanLocked = Array.from(
+    new Set((profile.lockedTaskKeys ?? []).filter((k) => validKeys.has(k)))
+  );
+  const lockedSet = new Set(cleanLocked);
+  const cleanEnabled = Array.from(
+    new Set((profile.enabledTaskKeys ?? []).filter((k) => validKeys.has(k) && !lockedSet.has(k)))
+  );
+  const singleTaskKey = profile.singleTaskKey && validKeys.has(profile.singleTaskKey) && !lockedSet.has(profile.singleTaskKey) ? profile.singleTaskKey : cleanEnabled[0] ?? null;
+  const { proxyConfig: cleanProxy, proxyUrl: cleanProxyUrl } = sanitizeProxyState(
+    profile.proxyConfig,
+    profile.proxyUrl
+  );
+  return {
+    ...profile,
+    site,
+    mode: profile.mode === "SINGLE" ? "SINGLE" : "MULTI",
+    singleTaskKey,
+    enabledTaskKeys: cleanEnabled,
+    lockedTaskKeys: cleanLocked,
+    stealth: hydrateStealth(profile.stealth ?? {}, profile.slotNumber || 1),
+    proxyUrl: cleanProxyUrl,
+    proxyConfig: cleanProxy,
+    socialLogins: profile.socialLogins ?? fallbackMeta.socialLogins,
+    tabs: Array.isArray(profile.tabs) && profile.tabs.length > 0 ? profile.tabs : fallbackMeta.tabs,
+    bookmarks: Array.isArray(profile.bookmarks) ? profile.bookmarks : fallbackMeta.bookmarks,
+    history: Array.isArray(profile.history) ? profile.history : fallbackMeta.history
+  };
+}
+function sanitizeProxyState(raw, proxyUrl) {
+  const merged = { ...createEmptyProxyConfig(), ...raw ?? {} };
+  const host = (merged.host ?? "").trim();
+  const isLegacyDummyProxy = host === "45.142.212.61" || host === "185.220.101.42";
+  const isValidRealProxy = Boolean(
+    merged.enabled && merged.connected && host && (merged.exitIp ?? "").trim() && !isLegacyDummyProxy
+  );
+  if (!isValidRealProxy) {
+    return {
+      proxyConfig: createEmptyProxyConfig(),
+      proxyUrl: ""
+    };
+  }
+  return {
+    proxyConfig: merged,
+    proxyUrl
+  };
+}
 function initDatabase() {
   if (db) return db;
-  if (!fs.existsSync(DATA_DIR)) {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
+  if (usingJsonFallback) {
+    ensureJsonStore();
+    return null;
   }
-  db = new DatabaseSync(DB_PATH);
-  db.exec("PRAGMA journal_mode = WAL;");
-  db.exec("PRAGMA synchronous = NORMAL;");
-  db.exec("PRAGMA busy_timeout = 5000;");
-  db.exec("PRAGMA foreign_keys = ON;");
-  const modeRow = db.prepare("PRAGMA journal_mode;").get();
-  currentJournalMode = (modeRow?.journal_mode ?? "wal").toUpperCase();
-  db.exec(`
-    CREATE TABLE IF NOT EXISTS browser_profiles (
-      browser_id TEXT PRIMARY KEY,
-      slot_number INTEGER NOT NULL UNIQUE,
-      name TEXT NOT NULL,
-      partition TEXT NOT NULL UNIQUE,
-      proxy_url TEXT NOT NULL DEFAULT '',
-      stealth_json TEXT NOT NULL,
-      site TEXT NOT NULL,
-      mode TEXT NOT NULL,
-      single_task_key TEXT,
-      enabled_task_keys_json TEXT NOT NULL,
-      locked_task_keys_json TEXT NOT NULL,
-      automation_locked INTEGER NOT NULL DEFAULT 0,
-      session_completed INTEGER NOT NULL DEFAULT 0,
-      total_completed INTEGER NOT NULL DEFAULT 0,
-      hourly_count INTEGER NOT NULL DEFAULT 0,
-      daily_count INTEGER NOT NULL DEFAULT 0,
-      logged_in_sites_json TEXT NOT NULL,
-      meta_json TEXT NOT NULL DEFAULT '{}'
-    );
+  ensureDataDir();
+  const DatabaseSync = getSqliteCtor();
+  if (!DatabaseSync) {
+    usingJsonFallback = true;
+    currentJournalMode = "JSON_STORE";
+    ensureJsonStore();
+    return null;
+  }
+  try {
+    db = new DatabaseSync(DB_PATH);
+    db.exec("PRAGMA journal_mode = WAL;");
+    db.exec("PRAGMA synchronous = NORMAL;");
+    db.exec("PRAGMA busy_timeout = 5000;");
+    db.exec("PRAGMA foreign_keys = ON;");
+    const modeRow = db.prepare("PRAGMA journal_mode;").get();
+    currentJournalMode = (modeRow?.journal_mode ?? "wal").toUpperCase();
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS browser_profiles (
+        browser_id TEXT PRIMARY KEY,
+        slot_number INTEGER NOT NULL UNIQUE,
+        name TEXT NOT NULL,
+        partition TEXT NOT NULL UNIQUE,
+        proxy_url TEXT NOT NULL DEFAULT '',
+        stealth_json TEXT NOT NULL,
+        site TEXT NOT NULL,
+        mode TEXT NOT NULL,
+        single_task_key TEXT,
+        enabled_task_keys_json TEXT NOT NULL,
+        locked_task_keys_json TEXT NOT NULL,
+        automation_locked INTEGER NOT NULL DEFAULT 0,
+        session_completed INTEGER NOT NULL DEFAULT 0,
+        total_completed INTEGER NOT NULL DEFAULT 0,
+        hourly_count INTEGER NOT NULL DEFAULT 0,
+        daily_count INTEGER NOT NULL DEFAULT 0,
+        logged_in_sites_json TEXT NOT NULL,
+        meta_json TEXT NOT NULL DEFAULT '{}'
+      );
 
-    CREATE TABLE IF NOT EXISTS global_settings (
-      id INTEGER PRIMARY KEY CHECK (id = 1),
-      speed_mode TEXT NOT NULL DEFAULT 'V13_FAST',
-      human_mode INTEGER NOT NULL DEFAULT 1,
-      follow_limits_enabled INTEGER NOT NULL DEFAULT 0,
-      hourly_limit INTEGER NOT NULL DEFAULT 45,
-      daily_limit INTEGER NOT NULL DEFAULT 300,
-      no_task_wait_enabled INTEGER NOT NULL DEFAULT 1,
-      ad_blocker_enabled INTEGER NOT NULL DEFAULT 1,
-      lite_mode_enabled INTEGER NOT NULL DEFAULT 0,
-      show_system_hud INTEGER NOT NULL DEFAULT 1,
-      background_keep_alive INTEGER NOT NULL DEFAULT 1,
-      default_search_engine TEXT NOT NULL DEFAULT 'google',
-      watchdog_interval_sec INTEGER NOT NULL DEFAULT 30,
-      stall_threshold_sec INTEGER NOT NULL DEFAULT 180
-    );
+      CREATE TABLE IF NOT EXISTS global_settings (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        speed_mode TEXT NOT NULL DEFAULT 'V13_FAST',
+        human_mode INTEGER NOT NULL DEFAULT 1,
+        follow_limits_enabled INTEGER NOT NULL DEFAULT 0,
+        hourly_limit INTEGER NOT NULL DEFAULT 45,
+        daily_limit INTEGER NOT NULL DEFAULT 300,
+        no_task_wait_enabled INTEGER NOT NULL DEFAULT 0,
+        no_task_wait_seconds INTEGER NOT NULL DEFAULT 120,
+        ad_blocker_enabled INTEGER NOT NULL DEFAULT 1,
+        lite_mode_enabled INTEGER NOT NULL DEFAULT 0,
+        show_system_hud INTEGER NOT NULL DEFAULT 1,
+        background_keep_alive INTEGER NOT NULL DEFAULT 1,
+        default_search_engine TEXT NOT NULL DEFAULT 'google',
+        watchdog_interval_sec INTEGER NOT NULL DEFAULT 30,
+        stall_threshold_sec INTEGER NOT NULL DEFAULT 180
+      );
 
-    CREATE TABLE IF NOT EXISTS automation_logs (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      timestamp TEXT NOT NULL,
-      browser_id TEXT NOT NULL,
-      browser_name TEXT NOT NULL,
-      site TEXT NOT NULL,
-      category TEXT NOT NULL,
-      task_key TEXT,
-      message TEXT NOT NULL,
-      details TEXT
-    );
+      CREATE TABLE IF NOT EXISTS automation_logs (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        timestamp TEXT NOT NULL,
+        browser_id TEXT NOT NULL,
+        browser_name TEXT NOT NULL,
+        site TEXT NOT NULL,
+        category TEXT NOT NULL,
+        task_key TEXT,
+        message TEXT NOT NULL,
+        details TEXT
+      );
 
-    CREATE INDEX IF NOT EXISTS idx_logs_browser_id ON automation_logs(browser_id);
-    CREATE INDEX IF NOT EXISTS idx_logs_category ON automation_logs(category);
+      CREATE INDEX IF NOT EXISTS idx_logs_browser_id ON automation_logs(browser_id);
+      CREATE INDEX IF NOT EXISTS idx_logs_category ON automation_logs(category);
 
-    CREATE TABLE IF NOT EXISTS partition_cookies (
-      partition TEXT NOT NULL,
-      cookie_key TEXT NOT NULL,
-      name TEXT NOT NULL,
-      value TEXT NOT NULL,
-      domain TEXT NOT NULL,
-      path TEXT NOT NULL,
-      secure INTEGER NOT NULL DEFAULT 0,
-      expires_at INTEGER,
-      updated_at INTEGER NOT NULL,
-      PRIMARY KEY (partition, cookie_key)
-    );
-    CREATE INDEX IF NOT EXISTS idx_partition_cookies_part ON partition_cookies(partition);
+      CREATE TABLE IF NOT EXISTS partition_cookies (
+        partition TEXT NOT NULL,
+        cookie_key TEXT NOT NULL,
+        name TEXT NOT NULL,
+        value TEXT NOT NULL,
+        domain TEXT NOT NULL,
+        path TEXT NOT NULL,
+        secure INTEGER NOT NULL DEFAULT 0,
+        expires_at INTEGER,
+        updated_at INTEGER NOT NULL,
+        PRIMARY KEY (partition, cookie_key)
+      );
+      CREATE INDEX IF NOT EXISTS idx_partition_cookies_part ON partition_cookies(partition);
+
+      CREATE TABLE IF NOT EXISTS app_meta (
+        key TEXT PRIMARY KEY,
+        value TEXT NOT NULL
+      );
+    `);
+    const profileCols = db.prepare("PRAGMA table_info(browser_profiles)").all();
+    if (!profileCols.some((c) => c.name === "proxy_url")) {
+      db.exec("ALTER TABLE browser_profiles ADD COLUMN proxy_url TEXT NOT NULL DEFAULT ''");
+    }
+    if (!profileCols.some((c) => c.name === "meta_json")) {
+      db.exec("ALTER TABLE browser_profiles ADD COLUMN meta_json TEXT NOT NULL DEFAULT '{}'");
+    }
+    const settingCols = db.prepare("PRAGMA table_info(global_settings)").all();
+    if (!settingCols.some((c) => c.name === "show_system_hud")) {
+      db.exec("ALTER TABLE global_settings ADD COLUMN show_system_hud INTEGER NOT NULL DEFAULT 1");
+    }
+    if (!settingCols.some((c) => c.name === "background_keep_alive")) {
+      db.exec(
+        "ALTER TABLE global_settings ADD COLUMN background_keep_alive INTEGER NOT NULL DEFAULT 1"
+      );
+    }
+    if (!settingCols.some((c) => c.name === "default_search_engine")) {
+      db.exec(
+        "ALTER TABLE global_settings ADD COLUMN default_search_engine TEXT NOT NULL DEFAULT 'google'"
+      );
+    }
+    if (!settingCols.some((c) => c.name === "ig_hourly_limit")) {
+      db.exec("ALTER TABLE global_settings ADD COLUMN ig_hourly_limit INTEGER NOT NULL DEFAULT 15");
+    }
+    if (!settingCols.some((c) => c.name === "ig_daily_limit")) {
+      db.exec("ALTER TABLE global_settings ADD COLUMN ig_daily_limit INTEGER NOT NULL DEFAULT 100");
+    }
+    if (!settingCols.some((c) => c.name === "tt_hourly_limit")) {
+      db.exec("ALTER TABLE global_settings ADD COLUMN tt_hourly_limit INTEGER NOT NULL DEFAULT 20");
+    }
+    if (!settingCols.some((c) => c.name === "tt_daily_limit")) {
+      db.exec("ALTER TABLE global_settings ADD COLUMN tt_daily_limit INTEGER NOT NULL DEFAULT 120");
+    }
+    if (!settingCols.some((c) => c.name === "no_task_wait_seconds")) {
+      db.exec("ALTER TABLE global_settings ADD COLUMN no_task_wait_seconds INTEGER NOT NULL DEFAULT 120");
+    }
+    seedInitialData(db);
+    return db;
+  } catch {
+    db = null;
+    usingJsonFallback = true;
+    currentJournalMode = "JSON_STORE";
+    ensureJsonStore();
+    return null;
+  }
+}
+function insertProfilesIntoSqlite(database, profiles) {
+  const insertStmt = database.prepare(`
+    INSERT OR IGNORE INTO browser_profiles (
+      browser_id, slot_number, name, partition, proxy_url, stealth_json, site, mode,
+      single_task_key, enabled_task_keys_json, locked_task_keys_json,
+      automation_locked, session_completed, total_completed, hourly_count, daily_count, logged_in_sites_json, meta_json
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
-  const profileCols = db.prepare("PRAGMA table_info(browser_profiles)").all();
-  if (!profileCols.some((c) => c.name === "proxy_url")) {
-    db.exec("ALTER TABLE browser_profiles ADD COLUMN proxy_url TEXT NOT NULL DEFAULT ''");
+  let inserted = 0;
+  for (const p of profiles) {
+    const meta = {
+      accentColor: p.accentColor,
+      windowActive: p.windowActive,
+      muted: p.muted,
+      desktopSite: p.desktopSite,
+      countdownStop: p.countdownStop,
+      pageZoom: p.pageZoom,
+      skippedCount: p.skippedCount,
+      proxyConfig: p.proxyConfig,
+      socialLogins: p.socialLogins,
+      tabs: p.tabs,
+      bookmarks: p.bookmarks,
+      history: p.history
+    };
+    const res = insertStmt.run(
+      p.browserId,
+      p.slotNumber,
+      p.name.slice(0, 48),
+      p.partition,
+      p.proxyUrl.slice(0, 240),
+      JSON.stringify(p.stealth),
+      p.site,
+      p.mode,
+      p.singleTaskKey,
+      JSON.stringify(p.enabledTaskKeys),
+      JSON.stringify(p.lockedTaskKeys),
+      p.automationLocked ? 1 : 0,
+      p.sessionCompleted,
+      p.totalCompleted,
+      p.hourlyCount,
+      p.dailyCount,
+      JSON.stringify(p.loggedInSites),
+      JSON.stringify(meta)
+    );
+    if (Number(res.changes) > 0) inserted += 1;
   }
-  if (!profileCols.some((c) => c.name === "meta_json")) {
-    db.exec("ALTER TABLE browser_profiles ADD COLUMN meta_json TEXT NOT NULL DEFAULT '{}'");
-  }
-  const settingCols = db.prepare("PRAGMA table_info(global_settings)").all();
-  if (!settingCols.some((c) => c.name === "show_system_hud")) {
-    db.exec("ALTER TABLE global_settings ADD COLUMN show_system_hud INTEGER NOT NULL DEFAULT 1");
-  }
-  if (!settingCols.some((c) => c.name === "background_keep_alive")) {
-    db.exec("ALTER TABLE global_settings ADD COLUMN background_keep_alive INTEGER NOT NULL DEFAULT 1");
-  }
-  if (!settingCols.some((c) => c.name === "default_search_engine")) {
-    db.exec("ALTER TABLE global_settings ADD COLUMN default_search_engine TEXT NOT NULL DEFAULT 'google'");
-  }
-  seedInitialData(db);
-  return db;
+  return inserted;
 }
 function seedInitialData(database) {
   const settingsRow = database.prepare("SELECT id FROM global_settings WHERE id = 1").get();
@@ -424,17 +841,85 @@ function seedInitialData(database) {
     database.prepare(
       `INSERT INTO global_settings (
           id, speed_mode, human_mode, follow_limits_enabled, hourly_limit, daily_limit,
-          no_task_wait_enabled, ad_blocker_enabled, lite_mode_enabled, show_system_hud,
+          no_task_wait_enabled, no_task_wait_seconds, ad_blocker_enabled, lite_mode_enabled, show_system_hud,
           background_keep_alive, default_search_engine, watchdog_interval_sec, stall_threshold_sec
-        ) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-    ).run("V13_FAST", 1, 0, 45, 300, 1, 1, 0, 1, 1, "google", 30, 180);
+        ) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    ).run("V13_FAST", 1, 0, 45, 300, 0, 120, 1, 0, 1, 1, "google", 30, 180);
+  }
+  const seededRow = database.prepare("SELECT value FROM app_meta WHERE key = 'seeded_defaults'").get();
+  const countRow = database.prepare("SELECT COUNT(*) as cnt FROM browser_profiles").get();
+  if (!seededRow && (countRow?.cnt ?? 0) === 0) {
+    insertProfilesIntoSqlite(database, buildInitialProfilesFromSeeds(1));
+    database.prepare("INSERT OR REPLACE INTO app_meta (key, value) VALUES ('seeded_defaults', '1')").run();
+  } else if (!seededRow && (countRow?.cnt ?? 0) > 0) {
+    database.prepare("INSERT OR REPLACE INTO app_meta (key, value) VALUES ('seeded_defaults', '1')").run();
+  }
+  const scrubbedLegacyProxy = database.prepare("SELECT value FROM app_meta WHERE key = 'cleaned_legacy_dummy_proxy_v1'").get();
+  if (!scrubbedLegacyProxy) {
+    const rows = database.prepare("SELECT browser_id, proxy_url, meta_json FROM browser_profiles").all();
+    const updateStmt = database.prepare(
+      "UPDATE browser_profiles SET proxy_url = ?, meta_json = ? WHERE browser_id = ?"
+    );
+    for (const r of rows) {
+      let parsedMeta = {};
+      try {
+        parsedMeta = JSON.parse(r.meta_json || "{}");
+      } catch {
+        parsedMeta = {};
+      }
+      const { proxyConfig, proxyUrl } = sanitizeProxyState(parsedMeta.proxyConfig, r.proxy_url ?? "");
+      const hadLegacyOrInvalid = (r.proxy_url ?? "") !== proxyUrl || JSON.stringify(parsedMeta.proxyConfig ?? null) !== JSON.stringify(proxyConfig);
+      if (hadLegacyOrInvalid) {
+        updateStmt.run(
+          proxyUrl,
+          JSON.stringify({ ...parsedMeta, proxyConfig }),
+          r.browser_id
+        );
+      }
+    }
+    database.prepare("INSERT OR REPLACE INTO app_meta (key, value) VALUES ('cleaned_legacy_dummy_proxy_v1', '1')").run();
+  }
+  const countdownDefaultOffMigrated = database.prepare("SELECT value FROM app_meta WHERE key = 'no_task_wait_default_off_v1'").get();
+  if (!countdownDefaultOffMigrated) {
+    database.prepare(
+      "UPDATE global_settings SET no_task_wait_enabled = 0, no_task_wait_seconds = COALESCE(no_task_wait_seconds, 120) WHERE id = 1"
+    ).run();
+    database.prepare("INSERT OR REPLACE INTO app_meta (key, value) VALUES ('no_task_wait_default_off_v1', '1')").run();
   }
 }
+function restoreDefaultBrowserSeeds() {
+  const database = initDatabase();
+  const seeds = buildInitialProfilesFromSeeds();
+  if (!database) {
+    const store = ensureJsonStore();
+    const existingIds2 = new Set(store.profiles.map((p) => p.browserId));
+    const existingSlots = new Set(store.profiles.map((p) => p.slotNumber));
+    const added2 = [];
+    for (const seed of seeds) {
+      if (existingIds2.has(seed.browserId) || existingSlots.has(seed.slotNumber)) continue;
+      store.profiles.push(seed);
+      added2.push(structuredClone(seed));
+    }
+    store.seededDefaults = true;
+    scheduleJsonFlush(true);
+    return {
+      added: added2,
+      all: getAllBrowserProfiles()
+    };
+  }
+  const existingIds = new Set(getAllBrowserProfiles().map((p) => p.browserId));
+  insertProfilesIntoSqlite(database, seeds);
+  database.prepare("INSERT OR REPLACE INTO app_meta (key, value) VALUES ('seeded_defaults', '1')").run();
+  const all = getAllBrowserProfiles();
+  const added = all.filter((p) => !existingIds.has(p.browserId));
+  return { added, all };
+}
 function getJournalMode() {
+  initDatabase();
   return currentJournalMode;
 }
 function hydrateStealth(raw, slotNumber) {
-  const fallback = buildStealthForDeviceIndex(slotNumber - 1).stealth;
+  const fallback = buildStealthForDeviceIndex(Math.max(0, slotNumber - 1)).stealth;
   return {
     ...fallback,
     ...raw,
@@ -455,10 +940,10 @@ function rowToProfile(row) {
   const singleTaskKey = row.single_task_key && validKeys.has(row.single_task_key) && !lockedSet.has(row.single_task_key) ? row.single_task_key : enabledTaskKeys[0] ?? null;
   const parsedMeta = JSON.parse(row.meta_json || "{}");
   const fallbackMeta = buildDefaultMeta(site);
-  const proxyConfig = {
-    ...createEmptyProxyConfig(),
-    ...parsedMeta.proxyConfig ?? {}
-  };
+  const { proxyConfig, proxyUrl: cleanProxyUrl } = sanitizeProxyState(
+    parsedMeta.proxyConfig,
+    row.proxy_url ?? ""
+  );
   return {
     browserId: row.browser_id,
     slotNumber: row.slot_number,
@@ -470,7 +955,7 @@ function rowToProfile(row) {
     desktopSite: Boolean(parsedMeta.desktopSite),
     countdownStop: typeof parsedMeta.countdownStop === "boolean" ? parsedMeta.countdownStop : true,
     pageZoom: typeof parsedMeta.pageZoom === "number" ? parsedMeta.pageZoom : 100,
-    proxyUrl: row.proxy_url ?? "",
+    proxyUrl: cleanProxyUrl,
     proxyConfig,
     stealth: hydrateStealth(JSON.parse(row.stealth_json || "{}"), row.slot_number),
     site,
@@ -493,17 +978,104 @@ function rowToProfile(row) {
 }
 function getAllBrowserProfiles() {
   const database = initDatabase();
+  if (!database) {
+    const store = ensureJsonStore();
+    return [...store.profiles].sort((a, b) => a.slotNumber - b.slotNumber).map((p) => structuredClone(p));
+  }
   const rows = database.prepare("SELECT * FROM browser_profiles ORDER BY slot_number ASC").all();
   return rows.map(rowToProfile);
 }
 function getBrowserProfile(browserId) {
   const database = initDatabase();
+  if (!database) {
+    const store = ensureJsonStore();
+    const found = store.profiles.find((p) => p.browserId === browserId);
+    return found ? structuredClone(found) : null;
+  }
   const row = database.prepare("SELECT * FROM browser_profiles WHERE browser_id = ?").get(browserId);
   return row ? rowToProfile(row) : null;
 }
 function createBrowserProfilesInDb(options) {
   const database = initDatabase();
   const safeCount = Math.max(1, Math.min(100, Math.round(options.count)));
+  const defaultLoggedIn = {
+    PR_SOCIAL: true,
+    TURBO_BONUS: true,
+    AVISO: true,
+    SEO_FAST: true,
+    VBOOST: true,
+    VKTARGET: true
+  };
+  if (!database) {
+    const store = ensureJsonStore();
+    let nextSlot2 = store.profiles.reduce((max, p) => Math.max(max, p.slotNumber), 0) + 1;
+    const created2 = [];
+    for (let i = 0; i < safeCount; i++) {
+      const slotNumber = nextSlot2++;
+      const padded = String(slotNumber).padStart(2, "0");
+      const browserId = `browser-${padded}`;
+      const partition = `persist:${browserId}`;
+      const clone = options.cloneSource;
+      const assignedSite = clone ? clone.site : options.site === "MIXED" ? SITE_ORDER[(slotNumber - 1) % SITE_ORDER.length] : options.site;
+      const deviceChoice = buildStealthForDeviceIndex(
+        typeof options.deviceIndex === "number" ? options.deviceIndex : slotNumber - 1
+      );
+      const stealth = clone ? { ...clone.stealth } : {
+        ...deviceChoice.stealth,
+        ...options.customStealth ?? {},
+        webdriver: false,
+        mutedAutoplay: true
+      };
+      const siteName = TASK_SITES[assignedSite].shortName;
+      const labelName = options.namePrefix?.trim() ? safeCount === 1 ? options.namePrefix.trim() : `${options.namePrefix.trim()} #${i + 1}` : `${siteName} #${slotNumber}`;
+      const validKeys = getValidTaskKeysForSite(assignedSite);
+      const enabledKeys = clone ? [...clone.enabledTaskKeys] : validKeys.slice(0, Math.min(2, validKeys.length));
+      const lockedKeys = clone ? [...clone.lockedTaskKeys] : [];
+      const mode = clone ? clone.mode : enabledKeys.length > 1 ? "MULTI" : "SINGLE";
+      const singleKey = clone ? clone.singleTaskKey : enabledKeys[0] ?? null;
+      const proxy = (options.proxyUrl ?? clone?.proxyUrl ?? "").trim().slice(0, 240);
+      const meta = buildDefaultMeta(
+        assignedSite,
+        options.accentColor ?? clone?.accentColor ?? TASK_SITES[assignedSite].accentColor,
+        clone ? { ...clone.proxyConfig } : createEmptyProxyConfig()
+      );
+      const profile = {
+        browserId,
+        slotNumber,
+        name: labelName.slice(0, 48),
+        partition,
+        accentColor: meta.accentColor,
+        windowActive: meta.windowActive,
+        muted: meta.muted,
+        desktopSite: meta.desktopSite,
+        countdownStop: meta.countdownStop,
+        pageZoom: meta.pageZoom,
+        proxyUrl: proxy,
+        proxyConfig: meta.proxyConfig,
+        stealth,
+        site: assignedSite,
+        mode,
+        singleTaskKey: singleKey,
+        enabledTaskKeys: enabledKeys,
+        lockedTaskKeys: lockedKeys,
+        automationLocked: Boolean(clone?.automationLocked),
+        sessionCompleted: 0,
+        totalCompleted: 0,
+        skippedCount: 0,
+        hourlyCount: 0,
+        dailyCount: 0,
+        loggedInSites: { ...defaultLoggedIn },
+        socialLogins: meta.socialLogins,
+        tabs: meta.tabs,
+        bookmarks: meta.bookmarks,
+        history: meta.history
+      };
+      store.profiles.push(profile);
+      created2.push(structuredClone(profile));
+    }
+    scheduleJsonFlush(true);
+    return created2;
+  }
   const maxRow = database.prepare("SELECT COALESCE(MAX(slot_number), 0) as maxSlot FROM browser_profiles").get();
   let nextSlot = (maxRow?.maxSlot ?? 0) + 1;
   const insertStmt = database.prepare(`
@@ -513,14 +1085,6 @@ function createBrowserProfilesInDb(options) {
       automation_locked, session_completed, total_completed, hourly_count, daily_count, logged_in_sites_json, meta_json
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
-  const defaultLoggedIn = {
-    PR_SOCIAL: true,
-    TURBO_BONUS: true,
-    AVISO: true,
-    SEO_FAST: true,
-    VBOOST: true,
-    VKTARGET: true
-  };
   const created = [];
   for (let i = 0; i < safeCount; i++) {
     const slotNumber = nextSlot++;
@@ -532,7 +1096,12 @@ function createBrowserProfilesInDb(options) {
     const deviceChoice = buildStealthForDeviceIndex(
       typeof options.deviceIndex === "number" ? options.deviceIndex : slotNumber - 1
     );
-    const stealth = clone ? { ...clone.stealth } : { ...deviceChoice.stealth, ...options.customStealth ?? {}, webdriver: false, mutedAutoplay: true };
+    const stealth = clone ? { ...clone.stealth } : {
+      ...deviceChoice.stealth,
+      ...options.customStealth ?? {},
+      webdriver: false,
+      mutedAutoplay: true
+    };
     const siteName = TASK_SITES[assignedSite].shortName;
     const labelName = options.namePrefix?.trim() ? safeCount === 1 ? options.namePrefix.trim() : `${options.namePrefix.trim()} #${i + 1}` : `${siteName} #${slotNumber}`;
     const validKeys = getValidTaskKeysForSite(assignedSite);
@@ -573,6 +1142,16 @@ function createBrowserProfilesInDb(options) {
 }
 function deleteBrowserProfileInDb(browserId) {
   const database = initDatabase();
+  if (!database) {
+    const store = ensureJsonStore();
+    const before = store.profiles.length;
+    store.profiles = store.profiles.filter((p) => p.browserId !== browserId);
+    if (store.profiles.length !== before) {
+      scheduleJsonFlush(true);
+      return true;
+    }
+    return false;
+  }
   const res = database.prepare("DELETE FROM browser_profiles WHERE browser_id = ?").run(browserId);
   return Number(res.changes) > 0;
 }
@@ -599,6 +1178,29 @@ function saveBrowserProfile(profile) {
     bookmarks: profile.bookmarks.slice(0, 50),
     history: profile.history.slice(0, 60)
   };
+  if (!database) {
+    const store = ensureJsonStore();
+    const idx = store.profiles.findIndex((p) => p.browserId === profile.browserId);
+    const updated = {
+      ...profile,
+      name: profile.name.slice(0, 48),
+      proxyUrl: profile.proxyUrl.slice(0, 240),
+      singleTaskKey: cleanSingle,
+      enabledTaskKeys: cleanEnabled,
+      lockedTaskKeys: cleanLocked,
+      pageZoom: meta.pageZoom,
+      tabs: meta.tabs,
+      bookmarks: meta.bookmarks,
+      history: meta.history
+    };
+    if (idx >= 0) {
+      store.profiles[idx] = updated;
+    } else {
+      store.profiles.push(updated);
+    }
+    scheduleJsonFlush();
+    return structuredClone(updated);
+  }
   database.prepare(
     `UPDATE browser_profiles SET
         name = ?,
@@ -639,6 +1241,17 @@ function saveBrowserProfile(profile) {
 }
 function incrementBrowserCompletion(browserId) {
   const database = initDatabase();
+  if (!database) {
+    const store = ensureJsonStore();
+    const found = store.profiles.find((p) => p.browserId === browserId);
+    if (!found) return null;
+    found.sessionCompleted += 1;
+    found.totalCompleted += 1;
+    found.hourlyCount += 1;
+    found.dailyCount += 1;
+    scheduleJsonFlush();
+    return structuredClone(found);
+  }
   database.prepare(
     `UPDATE browser_profiles SET
         session_completed = session_completed + 1,
@@ -656,10 +1269,23 @@ function incrementBrowserSkipped(browserId) {
 }
 function resetAllSessionCounts() {
   const database = initDatabase();
+  if (!database) {
+    const store = ensureJsonStore();
+    for (const p of store.profiles) {
+      p.sessionCompleted = 0;
+      p.hourlyCount = 0;
+    }
+    scheduleJsonFlush();
+    return;
+  }
   database.prepare("UPDATE browser_profiles SET session_completed = 0, hourly_count = 0").run();
 }
 function getGlobalSettings() {
   const database = initDatabase();
+  if (!database) {
+    const store = ensureJsonStore();
+    return structuredClone(store.settings);
+  }
   const row = database.prepare("SELECT * FROM global_settings WHERE id = 1").get();
   const rawSpeed = row.speed_mode === "BALANCED_V13" ? "V13_FAST" : row.speed_mode;
   const validSpeeds = ["FAST", "V13_FAST", "SLOW"];
@@ -672,7 +1298,12 @@ function getGlobalSettings() {
     followLimitsEnabled: Boolean(row.follow_limits_enabled),
     hourlyLimit: row.hourly_limit,
     dailyLimit: row.daily_limit,
+    igHourlyLimit: typeof row.ig_hourly_limit === "number" ? row.ig_hourly_limit : 15,
+    igDailyLimit: typeof row.ig_daily_limit === "number" ? row.ig_daily_limit : 100,
+    ttHourlyLimit: typeof row.tt_hourly_limit === "number" ? row.tt_hourly_limit : 20,
+    ttDailyLimit: typeof row.tt_daily_limit === "number" ? row.tt_daily_limit : 120,
     noTaskWaitEnabled: Boolean(row.no_task_wait_enabled),
+    noTaskWaitSeconds: typeof row.no_task_wait_seconds === "number" && Number.isFinite(row.no_task_wait_seconds) ? Math.max(5, Math.min(600, Math.round(row.no_task_wait_seconds))) : 120,
     adBlockerEnabled: Boolean(row.ad_blocker_enabled),
     liteModeEnabled: Boolean(row.lite_mode_enabled),
     showSystemHud: row.show_system_hud !== void 0 ? Boolean(row.show_system_hud) : true,
@@ -690,7 +1321,12 @@ function updateGlobalSettings(patch) {
     followLimitsEnabled: typeof patch.followLimitsEnabled === "boolean" ? patch.followLimitsEnabled : current.followLimitsEnabled,
     hourlyLimit: typeof patch.hourlyLimit === "number" && Number.isFinite(patch.hourlyLimit) ? Math.max(1, Math.min(5e3, Math.round(patch.hourlyLimit))) : current.hourlyLimit,
     dailyLimit: typeof patch.dailyLimit === "number" && Number.isFinite(patch.dailyLimit) ? Math.max(1, Math.min(5e4, Math.round(patch.dailyLimit))) : current.dailyLimit,
+    igHourlyLimit: typeof patch.igHourlyLimit === "number" && Number.isFinite(patch.igHourlyLimit) ? Math.max(1, Math.min(1e3, Math.round(patch.igHourlyLimit))) : current.igHourlyLimit ?? 15,
+    igDailyLimit: typeof patch.igDailyLimit === "number" && Number.isFinite(patch.igDailyLimit) ? Math.max(1, Math.min(1e4, Math.round(patch.igDailyLimit))) : current.igDailyLimit ?? 100,
+    ttHourlyLimit: typeof patch.ttHourlyLimit === "number" && Number.isFinite(patch.ttHourlyLimit) ? Math.max(1, Math.min(1e3, Math.round(patch.ttHourlyLimit))) : current.ttHourlyLimit ?? 20,
+    ttDailyLimit: typeof patch.ttDailyLimit === "number" && Number.isFinite(patch.ttDailyLimit) ? Math.max(1, Math.min(1e4, Math.round(patch.ttDailyLimit))) : current.ttDailyLimit ?? 120,
     noTaskWaitEnabled: typeof patch.noTaskWaitEnabled === "boolean" ? patch.noTaskWaitEnabled : current.noTaskWaitEnabled,
+    noTaskWaitSeconds: typeof patch.noTaskWaitSeconds === "number" && Number.isFinite(patch.noTaskWaitSeconds) ? Math.max(5, Math.min(600, Math.round(patch.noTaskWaitSeconds))) : current.noTaskWaitSeconds ?? 120,
     adBlockerEnabled: typeof patch.adBlockerEnabled === "boolean" ? patch.adBlockerEnabled : current.adBlockerEnabled,
     liteModeEnabled: typeof patch.liteModeEnabled === "boolean" ? patch.liteModeEnabled : current.liteModeEnabled,
     showSystemHud: typeof patch.showSystemHud === "boolean" ? patch.showSystemHud : current.showSystemHud,
@@ -700,6 +1336,12 @@ function updateGlobalSettings(patch) {
     stallThresholdSec: 180
   };
   const database = initDatabase();
+  if (!database) {
+    const store = ensureJsonStore();
+    store.settings = next;
+    scheduleJsonFlush(true);
+    return structuredClone(next);
+  }
   database.prepare(
     `UPDATE global_settings SET
         speed_mode = ?,
@@ -707,7 +1349,12 @@ function updateGlobalSettings(patch) {
         follow_limits_enabled = ?,
         hourly_limit = ?,
         daily_limit = ?,
+        ig_hourly_limit = ?,
+        ig_daily_limit = ?,
+        tt_hourly_limit = ?,
+        tt_daily_limit = ?,
         no_task_wait_enabled = ?,
+        no_task_wait_seconds = ?,
         ad_blocker_enabled = ?,
         lite_mode_enabled = ?,
         show_system_hud = ?,
@@ -722,7 +1369,12 @@ function updateGlobalSettings(patch) {
     next.followLimitsEnabled ? 1 : 0,
     next.hourlyLimit,
     next.dailyLimit,
+    next.igHourlyLimit ?? 15,
+    next.igDailyLimit ?? 100,
+    next.ttHourlyLimit ?? 20,
+    next.ttDailyLimit ?? 120,
     next.noTaskWaitEnabled ? 1 : 0,
+    next.noTaskWaitSeconds ?? 120,
     next.adBlockerEnabled ? 1 : 0,
     next.liteModeEnabled ? 1 : 0,
     next.showSystemHud ? 1 : 0,
@@ -736,6 +1388,20 @@ function updateGlobalSettings(patch) {
 function insertLog(entry) {
   const database = initDatabase();
   const timestamp = (/* @__PURE__ */ new Date()).toISOString();
+  if (!database) {
+    const store = ensureJsonStore();
+    const item = {
+      id: store.nextLogId++,
+      timestamp,
+      ...entry
+    };
+    store.logs.unshift(item);
+    if (store.logs.length > 1500) {
+      store.logs.length = 1500;
+    }
+    scheduleJsonFlush();
+    return structuredClone(item);
+  }
   const result = database.prepare(
     `INSERT INTO automation_logs (timestamp, browser_id, browser_name, site, category, task_key, message, details)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
@@ -763,6 +1429,17 @@ function insertLog(entry) {
 function getRecentLogs(limit = 200, browserId, category) {
   const database = initDatabase();
   const safeLimit = Math.max(1, Math.min(500, Math.round(limit)));
+  if (!database) {
+    const store = ensureJsonStore();
+    let list = store.logs;
+    if (browserId && /^browser-\d{2,5}$/.test(browserId)) {
+      list = list.filter((l) => l.browserId === browserId);
+    }
+    if (category && category !== "ALL") {
+      list = list.filter((l) => l.category === category);
+    }
+    return list.slice(0, safeLimit).map((l) => structuredClone(l));
+  }
   let sql = "SELECT * FROM automation_logs";
   const conditions = [];
   const params = [];
@@ -794,16 +1471,41 @@ function getRecentLogs(limit = 200, browserId, category) {
 }
 function clearAllLogs() {
   const database = initDatabase();
+  if (!database) {
+    const store = ensureJsonStore();
+    store.logs = [];
+    scheduleJsonFlush(true);
+    return;
+  }
   database.prepare("DELETE FROM automation_logs").run();
 }
 function loadAllPartitionCookies() {
   const database = initDatabase();
+  if (!database) {
+    const store = ensureJsonStore();
+    return Object.values(store.partitionCookies).map((c) => structuredClone(c));
+  }
   return database.prepare(
     "SELECT partition, cookie_key, name, value, domain, path, secure, expires_at FROM partition_cookies"
   ).all();
 }
 function upsertPartitionCookie(partition, cookieKey, cookie) {
   const database = initDatabase();
+  if (!database) {
+    const store = ensureJsonStore();
+    store.partitionCookies[`${partition}::${cookieKey}`] = {
+      partition,
+      cookie_key: cookieKey,
+      name: cookie.name,
+      value: cookie.value,
+      domain: cookie.domain,
+      path: cookie.path,
+      secure: cookie.secure ? 1 : 0,
+      expires_at: cookie.expiresAt
+    };
+    scheduleJsonFlush();
+    return;
+  }
   database.prepare(
     `INSERT INTO partition_cookies (partition, cookie_key, name, value, domain, path, secure, expires_at, updated_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -826,10 +1528,27 @@ function upsertPartitionCookie(partition, cookieKey, cookie) {
 }
 function deletePartitionCookie(partition, cookieKey) {
   const database = initDatabase();
+  if (!database) {
+    const store = ensureJsonStore();
+    delete store.partitionCookies[`${partition}::${cookieKey}`];
+    scheduleJsonFlush();
+    return;
+  }
   database.prepare("DELETE FROM partition_cookies WHERE partition = ? AND cookie_key = ?").run(partition, cookieKey);
 }
 function clearPartitionCookiesInDb(partition) {
   const database = initDatabase();
+  if (!database) {
+    const store = ensureJsonStore();
+    const prefix = `${partition}::`;
+    for (const k of Object.keys(store.partitionCookies)) {
+      if (k.startsWith(prefix)) {
+        delete store.partitionCookies[k];
+      }
+    }
+    scheduleJsonFlush(true);
+    return;
+  }
   database.prepare("DELETE FROM partition_cookies WHERE partition = ?").run(partition);
 }
 
@@ -1106,6 +1825,18 @@ var IsolatedBrowseProxy = class {
         isStaticAsset: false
       };
     }
+    const isHtmlDocRequest = (!opts?.method || opts.method.toUpperCase() === "GET") && (!opts?.accept || opts.accept.includes("text/html"));
+    if (isHtmlDocRequest && isYoutubePageHost(currentUrl.hostname)) {
+      return {
+        finalUrl: currentUrl.toString(),
+        status: 200,
+        contentType: "text/html; charset=utf-8",
+        body: renderYouTubeProxyHtml(currentUrl.toString(), config.browserId),
+        blockedAd: false,
+        challengeBypass: true,
+        isStaticAsset: false
+      };
+    }
     const ua = config.desktopSite ? DESKTOP_CHROME_UA : config.stealth.customUserAgent || config.stealth.userAgent;
     let response = null;
     let redirects = 0;
@@ -1180,6 +1911,48 @@ var IsolatedBrowseProxy = class {
     }
     const finalUrl = currentUrl.toString();
     const challengeBypass = isChallengeOrCaptchaUrl(finalUrl);
+    if (finalUrl.includes("google.com/sorry")) {
+      let queryParam = "";
+      try {
+        const origTarget = new URL(targetUrlRaw);
+        const q = origTarget.searchParams.get("q") || "";
+        if (q) queryParam = q;
+      } catch {
+      }
+      const ddgUrl = queryParam ? `https://html.duckduckgo.com/html/?q=${encodeURIComponent(queryParam)}` : "https://html.duckduckgo.com/html/";
+      const html = renderGoogleSorryFallbackHtml(targetUrlRaw, ddgUrl, config.browserId);
+      return {
+        finalUrl,
+        status: 200,
+        contentType: "text/html; charset=utf-8",
+        body: html,
+        blockedAd: false,
+        challengeBypass: true,
+        isStaticAsset: false
+      };
+    }
+    if ((currentUrl.hostname === "accounts.google.com" || currentUrl.hostname === "accounts.youtube.com") && lowerCt.includes("text/html")) {
+      return {
+        finalUrl,
+        status: 200,
+        contentType: "text/html; charset=utf-8",
+        body: renderGoogleAuthFallbackHtml(targetUrlRaw, config.browserId),
+        blockedAd: false,
+        challengeBypass: true,
+        isStaticAsset: false
+      };
+    }
+    if (isYoutubePageHost(currentUrl.hostname) && lowerCt.includes("text/html")) {
+      return {
+        finalUrl,
+        status: 200,
+        contentType: "text/html; charset=utf-8",
+        body: renderYouTubeProxyHtml(finalUrl, config.browserId),
+        blockedAd: false,
+        challengeBypass: true,
+        isStaticAsset: false
+      };
+    }
     if (lowerCt.includes("text/html") || lowerCt.includes("application/xhtml+xml")) {
       let html = rawBuf.toString("utf8");
       html = this.rewriteHtmlForIsolatedProfile(
@@ -1679,6 +2452,174 @@ function renderProxyErrorHtml(targetUrl, errorMessage, browserId = "") {
 </body>
 </html>`;
 }
+function renderGoogleSorryFallbackHtml(targetUrl, ddgUrl, browserId = "") {
+  const safeUrl = targetUrl.replace(
+    /[&<>"']/g,
+    (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] || c
+  );
+  return `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <style>
+    body { margin: 0; font-family: Inter, system-ui, sans-serif; background: #070A11; color: #F8FAFC; display: flex; align-items: center; justify-content: center; min-height: 100vh; padding: 16px; box-sizing: border-box; }
+    .card { max-width: 340px; width: 100%; background: #131B2B; border: 1px solid #283754; border-radius: 14px; padding: 18px; }
+    .title { font-size: 14px; font-weight: 700; color: #FBBF24; margin: 0 0 8px; }
+    .url { font-family: monospace; font-size: 11px; color: #38BDF8; word-break: break-all; margin-bottom: 10px; }
+    .msg { font-size: 12px; color: #94A3B8; line-height: 1.5; margin: 0 0 12px; }
+    .actions { display: flex; flex-direction: column; gap: 8px; }
+    .btn { width: 100%; padding: 9px 12px; border-radius: 8px; border: 0; font-weight: 700; font-size: 12px; cursor: pointer; }
+    .btn-primary { background: #00F5B8; color: #070A11; }
+    .btn-secondary { background: #38BDF8; color: #070A11; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="title">Google Search Blocked Cloud Proxy</div>
+    <div class="url">${safeUrl}</div>
+    <p class="msg">Google reCAPTCHA rejects localhost web-proxy frames. Search directly via DuckDuckGo or open this profile in Real Chrome / the Windows .EXE.</p>
+    <div class="actions">
+      <button class="btn btn-primary" onclick="window.parent.postMessage({type:'24MB_NAV',browserId:${JSON.stringify(
+    browserId
+  )},url:${JSON.stringify(ddgUrl)},source:'sorry_fallback'}, window.location.origin)">Search with DuckDuckGo</button>
+      <button class="btn btn-secondary" onclick="window.parent.postMessage({type:'24MB_OPEN_REAL_CHROME',browserId:${JSON.stringify(
+    browserId
+  )},url:${JSON.stringify(targetUrl)}}, window.location.origin)">Open in Real Chrome (720\xD71600)</button>
+    </div>
+  </div>
+</body>
+</html>`;
+}
+function renderGoogleAuthFallbackHtml(targetUrl, browserId = "") {
+  const safeUrl = targetUrl.replace(
+    /[&<>"']/g,
+    (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] || c
+  );
+  return `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <style>
+    body { margin: 0; font-family: Inter, system-ui, sans-serif; background: #070A11; color: #F8FAFC; display: flex; align-items: center; justify-content: center; min-height: 100vh; padding: 16px; box-sizing: border-box; }
+    .card { max-width: 340px; width: 100%; background: #131B2B; border: 1px solid #283754; border-radius: 14px; padding: 18px; }
+    .title { font-size: 14px; font-weight: 700; color: #FB7185; margin: 0 0 8px; }
+    .url { font-family: monospace; font-size: 11px; color: #38BDF8; word-break: break-all; margin-bottom: 10px; }
+    .msg { font-size: 12px; color: #94A3B8; line-height: 1.5; margin: 0 0 12px; }
+    .btn { width: 100%; padding: 9px 12px; border-radius: 8px; border: 0; background: #00F5B8; color: #070A11; font-weight: 700; font-size: 12px; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="title">Google Sign-In Needs Native Browser</div>
+    <div class="url">${safeUrl}</div>
+    <p class="msg">Google Account login blocks localhost web proxies (HTTP 401 Malformed). Sign in using the updated Windows .EXE or launch this profile in Real Chrome below.</p>
+    <button class="btn" onclick="window.parent.postMessage({type:'24MB_OPEN_REAL_CHROME',browserId:${JSON.stringify(
+    browserId
+  )},url:${JSON.stringify(targetUrl)}}, window.location.origin)">Open in Real Chrome (720\xD71600)</button>
+  </div>
+</body>
+</html>`;
+}
+function isYoutubePageHost(hostname) {
+  const host = hostname.toLowerCase();
+  return host === "youtube.com" || host === "www.youtube.com" || host === "m.youtube.com" || host === "music.youtube.com" || host === "youtu.be";
+}
+function extractYoutubeVideoId(rawUrl) {
+  try {
+    const u = new URL(rawUrl);
+    const host = u.hostname.toLowerCase();
+    if (host === "youtu.be") {
+      const id = u.pathname.replace(/^\/+/, "").split("/")[0];
+      return /^[a-zA-Z0-9_-]{6,20}$/.test(id) ? id : null;
+    }
+    const vParam = u.searchParams.get("v");
+    if (vParam && /^[a-zA-Z0-9_-]{6,20}$/.test(vParam)) return vParam;
+    const match = u.pathname.match(/^\/(?:shorts|live|embed)\/([a-zA-Z0-9_-]{6,20})/);
+    if (match?.[1]) return match[1];
+  } catch {
+  }
+  return null;
+}
+function renderYouTubeProxyHtml(targetUrl, browserId = "") {
+  const videoId = extractYoutubeVideoId(targetUrl);
+  let searchQuery = "";
+  try {
+    searchQuery = new URL(targetUrl).searchParams.get("search_query") || "";
+  } catch {
+  }
+  const ddgVideoSearchUrl = searchQuery ? `https://html.duckduckgo.com/html/?q=${encodeURIComponent(searchQuery + " site:youtube.com")}` : "https://html.duckduckgo.com/html/?q=site%3Ayoutube.com";
+  const safeUrl = targetUrl.replace(
+    /[&<>"']/g,
+    (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] || c
+  );
+  const embedBlock = videoId ? `<div class="player-wrap"><iframe src="https://www.youtube-nocookie.com/embed/${videoId}?autoplay=1&rel=0&playsinline=1" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe></div>` : `<div class="empty-box">Paste any YouTube video URL or ID below to watch directly, or open full logged-in YouTube in Real Chrome / the Windows .EXE app.</div>`;
+  return `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>YouTube \u2014 Profile ${browserId.replace(/[&<>"']/g, "")}</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: Inter, system-ui, sans-serif; background: #0B0F19; color: #F8FAFC; min-height: 100vh; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+    .hdr { display: flex; align-items: center; justify-content: space-between; padding: 8px 10px; background: #131B2B; border: 1px solid #283754; border-radius: 10px; }
+    .brand { display: flex; align-items: center; gap: 7px; font-weight: 700; font-size: 13px; color: #F8FAFC; }
+    .badge { font-size: 10px; font-family: monospace; color: #38BDF8; background: #0B192C; border: 1px solid #1E3A5F; padding: 2px 6px; border-radius: 5px; }
+    .player-wrap { position: relative; width: 100%; aspect-ratio: 16 / 9; background: #000; border-radius: 10px; overflow: hidden; border: 1px solid #283754; }
+    .player-wrap iframe { width: 100%; height: 100%; border: 0; }
+    .empty-box { padding: 16px; background: #131B2B; border: 1px dashed #334766; border-radius: 10px; font-size: 12px; line-height: 1.5; color: #CBD5E1; text-align: center; }
+    .form-box { display: flex; gap: 6px; }
+    .input { flex: 1; background: #070A11; border: 1px solid #283754; border-radius: 8px; padding: 8px 10px; color: #F8FAFC; font-size: 12px; outline: none; }
+    .input:focus { border-color: #38BDF8; }
+    .btn { padding: 8px 12px; border-radius: 8px; border: 0; font-weight: 700; font-size: 12px; cursor: pointer; }
+    .btn-play { background: #EF4444; color: #FFFFFF; }
+    .btn-chrome { background: #00F5B8; color: #070A11; width: 100%; padding: 10px; }
+    .btn-search { background: #1E293B; color: #E2E8F0; border: 1px solid #334155; width: 100%; padding: 8px; }
+    .url { font-family: monospace; font-size: 10px; color: #64748B; word-break: break-all; }
+  </style>
+</head>
+<body>
+  <div class="hdr">
+    <div class="brand">\u25B6 YouTube Player</div>
+    <div class="badge">${browserId.replace(/[&<>"']/g, "") || "Profile"}</div>
+  </div>
+  ${embedBlock}
+  <form class="form-box" onsubmit="return openVideo(event)">
+    <input id="ytInput" class="input" type="text" placeholder="Paste YouTube link or video ID (e.g. dQw4w9WgXcQ)..." value="${safeUrl}" />
+    <button class="btn btn-play" type="submit">Play</button>
+  </form>
+  <button class="btn btn-chrome" onclick="window.parent.postMessage({type:'24MB_OPEN_REAL_CHROME',browserId:${JSON.stringify(
+    browserId
+  )},url:${JSON.stringify(targetUrl)}}, window.location.origin)">Open Full Logged-In YouTube in Real Chrome</button>
+  <button class="btn btn-search" onclick="window.parent.postMessage({type:'24MB_NAV',browserId:${JSON.stringify(
+    browserId
+  )},url:${JSON.stringify(ddgVideoSearchUrl)},source:'yt_search'}, window.location.origin)">Search YouTube Videos (DuckDuckGo)</button>
+  <div class="url">${safeUrl}</div>
+  <script>
+    window.parent.postMessage({ type: '24MB_LOADED', browserId: ${JSON.stringify(
+    browserId
+  )}, url: ${JSON.stringify(targetUrl)}, title: 'YouTube' }, window.location.origin);
+    function openVideo(e) {
+      e.preventDefault();
+      var val = (document.getElementById('ytInput').value || '').trim();
+      if (!val) return false;
+      var nextUrl = val;
+      if (/^[a-zA-Z0-9_-]{6,20}$/.test(val)) {
+        nextUrl = 'https://m.youtube.com/watch?v=' + val;
+      } else if (!/^https?:\\/\\//i.test(val)) {
+        nextUrl = 'https://html.duckduckgo.com/html/?q=' + encodeURIComponent(val + ' site:youtube.com');
+      }
+      window.parent.postMessage({ type: '24MB_NAV', browserId: ${JSON.stringify(
+    browserId
+  )}, url: nextUrl, source: 'yt_player' }, window.location.origin);
+      return false;
+    }
+  </script>
+</body>
+</html>`;
+}
 
 // server/automation/electronBridge.ts
 var VBOOST_ALLOWED_LIKE_KEYWORDS = ["\u043B\u0430\u0439\u043A", "\u043B\u0430\u0439\u043A\u0438", "like"];
@@ -1816,6 +2757,7 @@ var AutomationController = class {
     this.surfCompletedSinceRefresh = 0;
     this.surfRefreshTarget = 4;
     this.runToken = 0;
+    this.externallyDrivenSurfing = false;
     this.config = config;
     this.callbacks = callbacks;
     const siteDef = TASK_SITES[config.site];
@@ -1881,7 +2823,7 @@ var AutomationController = class {
         cookieCount: this.cookieCount,
         canGoBack: this.navIndex > 0,
         canGoForward: this.navIndex < this.navHistory.length - 1,
-        runtimeMode: "WEB_ISOLATED_PROXY"
+        runtimeMode: process.env.ELECTRON_DESKTOP === "1" ? "ELECTRON_NATIVE" : "WEB_ISOLATED_PROXY"
       },
       lastWarning: this.lastWarning
     };
@@ -2138,6 +3080,7 @@ var AutomationController = class {
   stopInternal(targetState, stepText) {
     this.runToken += 1;
     this.running = false;
+    this.externallyDrivenSurfing = false;
     this.clearTimers();
     this.stopHeartbeat();
     this.closeWorkerTab();
@@ -2157,6 +3100,7 @@ var AutomationController = class {
     return this.start("RESTART");
   }
   restartInternal() {
+    this.externallyDrivenSurfing = false;
     this.clearTimers();
     this.closeWorkerTab();
     this.runToken += 1;
@@ -2270,10 +3214,41 @@ var AutomationController = class {
     this.activeTaskLabel = taskDef?.label ?? taskKey;
     this.captcha = null;
     this.touchActivity();
+    if (process.env.ELECTRON_DESKTOP === "1") {
+      this.externallyDrivenSurfing = true;
+      this.clearTimers();
+      this.visualFallbackBoxes = [];
+      if (site === "PR_SOCIAL" && taskKey === "pr_surfing") {
+        this.primaryTabUrl = "https://pr.social/surf/view?z=360";
+        this.primaryTabTitle = "PR Social \u2014 Surfing";
+        this.currentStep = "Attaching live PR Social Surfing engine\u2026";
+      } else if (site === "AVISO") {
+        this.primaryTabUrl = taskKey === "aviso_surfing" ? "https://aviso.bz/tasks-surf" : "https://aviso.bz/tasks-youtube";
+        this.primaryTabTitle = taskKey === "aviso_surfing" ? "Aviso \u2014 Surfing" : "Aviso \u2014 YouTube Tasks";
+        this.surfing = null;
+        this.currentStep = `Attaching live Aviso (${this.activeTaskLabel}) engine\u2026`;
+      } else if (site === "SEO_FAST") {
+        this.primaryTabUrl = taskKey === "seofast_surfing" ? "https://seo-fast.top/work_serf" : "https://seo-fast.top/work_youtube";
+        this.primaryTabTitle = taskKey === "seofast_surfing" ? "SEO-Fast \u2014 Surfing" : "SEO-Fast \u2014 YouTube";
+        this.surfing = null;
+        this.currentStep = `Attaching live SEO-Fast (${this.activeTaskLabel}) engine\u2026`;
+      } else {
+        this.primaryTabUrl = siteDef.entryUrl;
+        this.primaryTabTitle = `${siteDef.name} \u2014 Tasks`;
+        this.surfing = null;
+        this.currentStep = `Attaching live ${siteDef.shortName} (${this.activeTaskLabel}) engine\u2026`;
+      }
+      this.state = "SCANNING";
+      this.touchActivity();
+      this.emit();
+      return;
+    }
     if (site === "PR_SOCIAL" && taskKey === "pr_surfing") {
+      this.externallyDrivenSurfing = false;
       this.runPrSocialSurfingCycle(token, settings);
       return;
     }
+    this.externallyDrivenSurfing = false;
     this.surfing = null;
     if (site === "PR_SOCIAL") {
       this.primaryTabUrl = "https://pr.social/tasks";
@@ -2811,6 +3786,7 @@ var AutomationController = class {
    */
   checkWatchdog(now, standardThresholdMs) {
     if (!this.running) return;
+    if (this.externallyDrivenSurfing) return;
     if (this.state === "COOLDOWN" || this.state === "NO_TASK_WAIT" || this.state === "LOGIN_REQUIRED" || this.state === "RECOVERING") {
       return;
     }
@@ -2884,8 +3860,9 @@ var AutomationController = class {
         this.surfing = { ...this.surfing, pageState: "NO_TASKS" };
       }
       if (useStop) {
-        this.log("ENGINE", "3 empty rounds \u2014 entering 2m (120s) Countdown Stop wait");
-        this.enterCountdown("NO_TASK_WAIT", 120, "Countdown Stop", token);
+        const waitSec = Math.max(5, Math.min(600, Number(settings.noTaskWaitSeconds ?? 120)));
+        this.log("ENGINE", `3 empty rounds \u2014 entering ${waitSec}s Countdown Stop wait`);
+        this.enterCountdown("NO_TASK_WAIT", waitSec, "Countdown Stop", token);
       } else {
         this.log("ENGINE", "3 empty rounds \u2014 Countdown Stop OFF, re-checking immediately");
         this.scheduleNextCycle(900);
@@ -2917,6 +3894,277 @@ var AutomationController = class {
       this.runShapeCaptchaAndComplete(token, this.callbacks.getSettings(), 1);
     }
   }
+  /**
+   * Receives live telemetry events from Electron main process engines
+   * (`PrSocialSurfEngine` and `MultiPlatformEngine`).
+   */
+  applyExternalSurfingEvent(payload) {
+    const action = typeof payload.action === "string" ? payload.action : "status";
+    if (action === "blocked_ads") {
+      const delta = typeof payload.delta === "number" && payload.delta > 0 ? Math.round(payload.delta) : 1;
+      this.blockedRequestsCount += delta;
+      this.emit();
+      return;
+    }
+    if (typeof payload.taskKey === "string" && payload.taskKey) {
+      this.activeTaskKey = payload.taskKey;
+      const tDef = getTaskDefinition(this.config.site, payload.taskKey);
+      if (tDef) this.activeTaskLabel = tDef.label;
+    }
+    const mergeSurfing = (patch) => {
+      if (!patch || typeof patch !== "object") return;
+      const base = this.surfing ?? {
+        pageState: "LOADING",
+        completedSinceRefresh: this.surfCompletedSinceRefresh,
+        refreshEvery: this.surfRefreshTarget,
+        quizOpen: false,
+        timerPaused: false,
+        notStarted: false,
+        declaredTaskSec: 0,
+        preCountdownWaitSec: 0,
+        remainingSec: 0,
+        extraWatchSec: 0,
+        pollCheckCount: 0,
+        postWatchVerified: false,
+        skipClicksCount: this.skipClicksCount
+      };
+      this.surfing = { ...base, ...patch };
+    };
+    if (!this.running) {
+      if (action === "close_tab2") {
+        this.closeWorkerTab();
+        this.emit();
+      }
+      return;
+    }
+    this.externallyDrivenSurfing = true;
+    this.touchActivity();
+    this.lastWarning = null;
+    if (Array.isArray(payload.visualFallbackBoxes)) {
+      this.visualFallbackBoxes = payload.visualFallbackBoxes;
+    }
+    if (typeof payload.primaryTabUrl === "string" && payload.primaryTabUrl) {
+      this.primaryTabUrl = payload.primaryTabUrl;
+    }
+    if (action === "open_tab2") {
+      const url = typeof payload.url === "string" ? payload.url : "https://m.youtube.com/";
+      const sourceRaw = payload.source;
+      const source = sourceRaw === "popup" || sourceRaw === "target_blank" ? sourceRaw : "window.open";
+      const targetAction = typeof payload.targetAction === "string" ? payload.targetAction : `${this.activeTaskLabel || TASK_SITES[this.config.site].shortName} Target`;
+      const workerTotalSec = typeof payload.workerTotalSec === "number" ? Math.max(0, Math.round(payload.workerTotalSec)) : 0;
+      this.state = "OPENING_WORKER_TAB";
+      this.workerTab = {
+        isOpen: true,
+        url,
+        title: url.replace(/^https?:\/\//, "").slice(0, 42) || "Tab 2",
+        interceptSource: source,
+        targetAction,
+        requiredCommentText: typeof payload.requiredCommentText === "string" ? payload.requiredCommentText : void 0,
+        videoMutedAutoplay: true,
+        videoTimerRemainingSec: workerTotalSec,
+        videoTimerTotalSec: workerTotalSec,
+        extraWatchSec: 0,
+        lastTouchPoint: null
+      };
+      this.currentStep = `Opened Tab 2 \xB7 ${targetAction}`;
+      this.log(
+        "WORKER_TAB",
+        `${TASK_SITES[this.config.site].shortName} opened Tab 2 inside ${this.config.partition}`,
+        url
+      );
+      this.emit();
+      return;
+    }
+    if (action === "close_tab2") {
+      this.closeWorkerTab();
+      this.emit();
+      return;
+    }
+    if (action === "visual_fallback") {
+      this.log(
+        "VISUAL_FALLBACK",
+        typeof payload.message === "string" ? payload.message : `capturePage() visual scan matched ${this.visualFallbackBoxes.length} target(s)`,
+        this.visualFallbackBoxes.map((b) => `${b.kind}:${b.label}`).join(" | ") || void 0
+      );
+      this.emit();
+      return;
+    }
+    if (action === "login_required") {
+      const prevState = this.state;
+      const siteDef = TASK_SITES[this.config.site];
+      const msg = typeof payload.currentStep === "string" && payload.currentStep ? payload.currentStep : `Please sign in to ${siteDef.name}\u2026`;
+      this.closeWorkerTab();
+      this.captcha = null;
+      this.state = "LOGIN_REQUIRED";
+      this.currentStep = msg;
+      this.lastWarning = msg;
+      if (prevState !== "LOGIN_REQUIRED") {
+        this.log("LOGIN_WALL", msg, `Sign in on Tab 1 (${this.config.partition}) to resume`);
+      }
+      this.emit();
+      return;
+    }
+    if (action === "cooldown") {
+      const sec = typeof payload.seconds === "number" ? Math.max(0, Math.round(payload.seconds)) : 45;
+      const reason = typeof payload.reason === "string" ? payload.reason : "Platform cooldown";
+      this.closeWorkerTab();
+      this.state = "COOLDOWN";
+      this.countdownSeconds = sec;
+      this.countdownReason = reason;
+      this.currentStep = typeof payload.currentStep === "string" ? payload.currentStep : `${reason} (${sec}s)`;
+      this.log("COOLDOWN", `${reason} (${sec}s)`);
+      this.emit();
+      return;
+    }
+    if (action === "countdown") {
+      const sec = typeof payload.seconds === "number" ? Math.max(0, Math.round(payload.seconds)) : 0;
+      const reason = typeof payload.reason === "string" ? payload.reason : "No tasks available";
+      this.closeWorkerTab();
+      this.state = "NO_TASK_WAIT";
+      this.countdownSeconds = sec;
+      this.countdownReason = reason;
+      this.currentStep = typeof payload.currentStep === "string" ? payload.currentStep : `${reason} (${sec}s)`;
+      if (this.config.site === "PR_SOCIAL" && this.activeTaskKey === "pr_surfing") {
+        mergeSurfing({ pageState: "NO_TASKS" });
+      }
+      this.emit();
+      return;
+    }
+    if (action === "captcha") {
+      this.closeWorkerTab();
+      this.state = "SOLVING_CAPTCHA";
+      if (payload.captcha && typeof payload.captcha === "object") {
+        const cap = payload.captcha;
+        this.captcha = cap;
+        if (typeof payload.currentStep === "string") {
+          this.currentStep = payload.currentStep;
+        }
+        mergeSurfing({ pageState: "QUIZ_OPEN", quizOpen: true });
+        if (cap.decision === "VERIFIED_TAP") {
+          this.log(
+            "CAPTCHA",
+            `5-Tech Shape Quiz verified (${cap.matchPercent}%, ${cap.consensusVotes}/${cap.totalVoters}) at (${cap.tapX},${cap.tapY})`,
+            `IoU=${cap.metrics.softIoU.toFixed(2)} Chamfer=${cap.metrics.chamferScore.toFixed(2)} HuPolar=${cap.metrics.huPolarScore.toFixed(2)}`
+          );
+        } else if (cap.decision === "NEW_PICTURE_ZERO_GUESS") {
+          this.log(
+            "CAPTCHA",
+            `Zero-Guess rejected (${cap.matchPercent}%, ${cap.consensusVotes}/${cap.totalVoters}) \u2014 clicking "New picture" (${cap.attempt}/${cap.maxAttempts})`
+          );
+        }
+      }
+      this.emit();
+      return;
+    }
+    if (action === "task_skipped") {
+      this.closeWorkerTab();
+      this.captcha = null;
+      const taskKey = typeof payload.taskKey === "string" ? payload.taskKey : this.activeTaskKey ?? "pr_surfing";
+      if (typeof payload.skipClicksCount === "number") {
+        this.skipClicksCount = payload.skipClicksCount;
+      } else {
+        this.skipClicksCount += 1;
+      }
+      const updated = this.callbacks.onTaskSkipped(this.config.browserId, taskKey);
+      if (updated) this.config = updated;
+      const msg = typeof payload.currentStep === "string" ? payload.currentStep : "Timer paused \u2014 clicked Skip (>| left of Flag)";
+      this.state = "SCANNING";
+      this.currentStep = msg;
+      if (taskKey === "pr_surfing") {
+        mergeSurfing({
+          pageState: "TIMER_PAUSED",
+          timerPaused: true,
+          skipClicksCount: this.skipClicksCount
+        });
+      }
+      this.log(
+        "SKIP",
+        msg,
+        typeof payload.cx === "number" && typeof payload.cy === "number" ? `Native tap (${payload.cx}, ${payload.cy})` : void 0
+      );
+      this.emit();
+      return;
+    }
+    if (action === "task_completed") {
+      this.closeWorkerTab();
+      this.captcha = null;
+      this.countdownSeconds = 0;
+      this.countdownReason = null;
+      this.visualFallbackBoxes = [];
+      const taskKey = typeof payload.taskKey === "string" && payload.taskKey ? payload.taskKey : this.activeTaskKey ?? "pr_surfing";
+      const taskLabel = getTaskDefinition(this.config.site, taskKey)?.label ?? this.activeTaskLabel ?? taskKey;
+      const updated = this.callbacks.onTaskCompleted(this.config.browserId, taskKey);
+      if (updated) this.config = updated;
+      if (typeof payload.completedSinceRefresh === "number") {
+        this.surfCompletedSinceRefresh = payload.completedSinceRefresh;
+      }
+      if (typeof payload.refreshEvery === "number") {
+        this.surfRefreshTarget = payload.refreshEvery;
+      }
+      if (taskKey === "pr_surfing") {
+        mergeSurfing({
+          quizOpen: false,
+          completedSinceRefresh: this.surfCompletedSinceRefresh,
+          refreshEvery: this.surfRefreshTarget
+        });
+      }
+      this.state = "SETTLING";
+      this.lastWarning = null;
+      this.currentStep = typeof payload.currentStep === "string" ? payload.currentStep : `${taskLabel} \u2713#${this.config.sessionCompleted}`;
+      this.log(
+        "COMPLETION",
+        `Verified ${taskLabel} on ${TASK_SITES[this.config.site].name} (Session #${this.config.sessionCompleted})`,
+        payload.willRefresh ? "Periodic refresh queued on /surf/view?z=360" : void 0
+      );
+      this.emit();
+      return;
+    }
+    if (action === "watchdog_recovery") {
+      this.closeWorkerTab();
+      this.captcha = null;
+      this.countdownSeconds = 0;
+      this.countdownReason = null;
+      this.watchdogRecoveries += 1;
+      const reason = typeof payload.reason === "string" ? payload.reason : "30s stall/error recovery";
+      this.state = "RECOVERING";
+      this.currentStep = typeof payload.currentStep === "string" ? payload.currentStep : `Recovering (${reason})\u2026`;
+      this.log("WATCHDOG", `Auto-recovery #${this.watchdogRecoveries}: ${reason}`);
+      this.emit();
+      return;
+    }
+    if (action === "log" && typeof payload.message === "string") {
+      const cat = typeof payload.category === "string" ? payload.category : "ENGINE";
+      if (typeof payload.warning === "string") {
+        this.lastWarning = payload.warning || null;
+      }
+      this.log(cat, payload.message, typeof payload.details === "string" ? payload.details : void 0);
+      this.emit();
+      return;
+    }
+    if (typeof payload.state === "string" && !(this.running && payload.state === "STOPPED")) {
+      this.state = payload.state;
+    }
+    if (typeof payload.currentStep === "string" && !(this.running && payload.state === "STOPPED")) {
+      this.currentStep = payload.currentStep;
+    }
+    if (typeof payload.workerRemainingSec === "number") {
+      this.workerTab = {
+        ...this.workerTab,
+        videoTimerRemainingSec: payload.workerRemainingSec,
+        videoTimerTotalSec: typeof payload.workerTotalSec === "number" ? payload.workerTotalSec : this.workerTab.videoTimerTotalSec || payload.workerRemainingSec,
+        extraWatchSec: typeof payload.extraWatchSec === "number" ? payload.extraWatchSec : this.workerTab.extraWatchSec
+      };
+    }
+    if (this.state !== "NO_TASK_WAIT" && this.state !== "COOLDOWN") {
+      this.countdownSeconds = 0;
+      this.countdownReason = null;
+    }
+    if (this.state !== "SOLVING_CAPTCHA") {
+      this.captcha = null;
+    }
+    mergeSurfing(payload.surfing);
+    this.emit();
+  }
   destroy() {
     this.clearTimers();
     this.stopHeartbeat();
@@ -2942,6 +4190,58 @@ var PROXY_COUNTRIES = [
   { code: "GB", flag: "\u{1F1EC}\u{1F1E7}" },
   { code: "CA", flag: "\u{1F1E8}\u{1F1E6}" }
 ];
+function parseProxyEndpointString(raw) {
+  const trimmed = raw.trim();
+  if (!trimmed) return createEmptyProxyConfig();
+  const schemeMatch = trimmed.match(/^([a-z0-9]+):\/\//i);
+  const protoRaw = schemeMatch ? schemeMatch[1].toLowerCase() : "socks5";
+  const protocol = protoRaw === "http" || protoRaw === "https" || protoRaw === "socks5" ? protoRaw : "socks5";
+  const remainder = schemeMatch ? trimmed.slice(schemeMatch[0].length) : trimmed;
+  try {
+    const parsed = new URL(`http://${remainder}`);
+    const host = parsed.hostname.trim().slice(0, 128);
+    const port = (parsed.port || (protocol === "https" ? "443" : protocol === "http" ? "80" : "")).trim().slice(0, 10);
+    if (!host || !port) return createEmptyProxyConfig();
+    let hash = 0;
+    for (let i = 0; i < host.length; i++) hash = hash * 31 + host.charCodeAt(i) >>> 0;
+    const country = PROXY_COUNTRIES[hash % PROXY_COUNTRIES.length];
+    return {
+      enabled: true,
+      protocol,
+      host,
+      port,
+      username: decodeURIComponent(parsed.username || "").slice(0, 80),
+      password: decodeURIComponent(parsed.password || "").slice(0, 80),
+      connected: true,
+      exitIp: host,
+      countryCode: country.code,
+      countryFlag: country.flag,
+      latencyMs: 0
+    };
+  } catch {
+    return createEmptyProxyConfig();
+  }
+}
+function probeTcpEndpoint(host, port, timeoutMs = 3500) {
+  return new Promise((resolve) => {
+    const startedAt = Date.now();
+    let settled = false;
+    const finish = (ok, reason) => {
+      if (settled) return;
+      settled = true;
+      try {
+        socket.destroy();
+      } catch {
+      }
+      resolve({ ok, latencyMs: Math.max(1, Date.now() - startedAt), reason });
+    };
+    const socket = net2.createConnection({ host, port });
+    socket.setTimeout(timeoutMs);
+    socket.once("connect", () => finish(true));
+    socket.once("timeout", () => finish(false, `Timed out connecting to ${host}:${port}`));
+    socket.once("error", (err) => finish(false, err?.message || `Unable to reach ${host}:${port}`));
+  });
+}
 var AutomationManager = class extends EventEmitter {
   constructor() {
     super();
@@ -3099,6 +4399,26 @@ var AutomationManager = class extends EventEmitter {
     }
     return createdSlots;
   }
+  restoreDefaultProfiles() {
+    const { added } = restoreDefaultBrowserSeeds();
+    for (const profile of added) {
+      this.registerController(profile);
+    }
+    const allSlots = this.getAllSlots();
+    if (added.length > 0) {
+      const savedLog = insertLog({
+        browserId: added[0].browserId,
+        browserName: "Fleet Restore",
+        site: added[0].site,
+        category: "ENGINE",
+        taskKey: null,
+        message: `Restored ${added.length} default multi-site profile${added.length === 1 ? "" : "s"}`
+      });
+      this.emit("log", savedLog);
+      this.emit("slots_sync", allSlots);
+    }
+    return { restoredCount: added.length, addedCount: added.length, slots: allSlots };
+  }
   cloneProfile(sourceBrowserId) {
     const source = getBrowserProfile(sourceBrowserId);
     if (!source) return null;
@@ -3147,6 +4467,37 @@ var AutomationManager = class extends EventEmitter {
     }
     return deleted;
   }
+  deleteProfilesBulk(browserIds) {
+    const deletedIds = [];
+    for (const browserId of browserIds) {
+      const profile = getBrowserProfile(browserId);
+      if (!profile) continue;
+      const ctrl = this.controllers.get(browserId);
+      if (ctrl) {
+        ctrl.stop("Profile deleted");
+        ctrl.destroy();
+        this.controllers.delete(browserId);
+      }
+      const deleted = deleteBrowserProfileInDb(browserId);
+      if (deleted) {
+        this.browseProxy.clearPartitionCookies(profile.partition);
+        deletedIds.push(browserId);
+      }
+    }
+    if (deletedIds.length > 0) {
+      const savedLog = insertLog({
+        browserId: "fleet",
+        browserName: "Fleet Manager",
+        site: "PR_SOCIAL",
+        category: "ENGINE",
+        taskKey: null,
+        message: `Bulk deleted ${deletedIds.length} marked profile(s)`
+      });
+      this.emit("log", savedLog);
+      this.emit("slots_sync", this.getAllSlots());
+    }
+    return deletedIds;
+  }
   navigateHistory(browserId, action) {
     const current = getBrowserProfile(browserId);
     const ctrl = this.controllers.get(browserId);
@@ -3192,30 +4543,68 @@ var AutomationManager = class extends EventEmitter {
     const ctrl = this.controllers.get(browserId);
     if (ctrl) ctrl.recordBrowseHit(info);
   }
-  testAndConnectProxy(browserId, input) {
+  handleExternalSurfingEvent(browserId, payload) {
+    const ctrl = this.controllers.get(browserId);
+    if (!ctrl) return false;
+    if (payload?.action === "reset_all_tabs_surf") {
+      const targetUrl = typeof payload.url === "string" && payload.url.startsWith("http") ? payload.url : "https://pr.social/surf/view?z=360";
+      const current = getBrowserProfile(browserId);
+      if (current) {
+        const baseTab = current.tabs[0] ?? {
+          id: "tab-1",
+          title: "PR.Social",
+          url: targetUrl,
+          active: true,
+          pinned: false
+        };
+        this.updateProfileConfig(browserId, {
+          tabs: [{ ...baseTab, title: "PR.Social", url: targetUrl, active: true }]
+        });
+      }
+      ctrl.applyExternalSurfingEvent({ ...payload, action: "close_tab2", primaryTabUrl: targetUrl });
+      return true;
+    }
+    ctrl.applyExternalSurfingEvent(payload);
+    return true;
+  }
+  async testAndConnectProxy(browserId, input) {
     const current = getBrowserProfile(browserId);
-    if (!current) return null;
+    if (!current) return { ok: false, reason: "Browser slot not found", slot: null };
     const host = input.host.trim().slice(0, 128);
-    const port = input.port.trim().slice(0, 10);
-    if (!host || !port) return null;
+    const portStr = input.port.trim().slice(0, 10);
+    const portNum = Number(portStr);
+    if (!host || !portStr || !Number.isInteger(portNum) || portNum < 1 || portNum > 65535) {
+      return { ok: false, reason: "Valid proxy host and TCP port (1\u201365535) required", slot: null };
+    }
+    const probe = await probeTcpEndpoint(host, portNum, 3500);
+    if (!probe.ok) {
+      const savedLog2 = insertLog({
+        browserId: current.browserId,
+        browserName: current.name,
+        site: current.site,
+        category: "PROXY",
+        taskKey: null,
+        message: `Proxy check failed for ${input.protocol.toUpperCase()} ${host}:${portStr}`,
+        details: probe.reason
+      });
+      this.emit("log", savedLog2);
+      return { ok: false, reason: probe.reason || "Proxy unreachable", slot: null };
+    }
     let hash = 0;
     for (let i = 0; i < host.length; i++) hash = hash * 31 + host.charCodeAt(i) >>> 0;
     const country = PROXY_COUNTRIES[hash % PROXY_COUNTRIES.length];
-    const latencyMs = 24 + hash % 75;
-    const isIpv4 = /^\d{1,3}(\.\d{1,3}){3}$/.test(host);
-    const exitIp = isIpv4 ? host : `${45 + hash % 160}.${10 + (hash >> 3) % 220}.${20 + (hash >> 6) % 210}.${11 + (hash >> 9) % 230}`;
     const proxyConfig = {
       enabled: true,
       protocol: input.protocol,
       host,
-      port,
+      port: portStr,
       username: (input.username ?? "").trim().slice(0, 80),
       password: (input.password ?? "").trim().slice(0, 80),
       connected: true,
-      exitIp,
+      exitIp: host,
       countryCode: country.code,
       countryFlag: country.flag,
-      latencyMs
+      latencyMs: probe.latencyMs
     };
     const proxyUrl = `${proxyConfig.protocol}://${proxyConfig.host}:${proxyConfig.port}`;
     const updated = this.updateProfileConfig(browserId, { proxyConfig, proxyUrl });
@@ -3225,11 +4614,11 @@ var AutomationManager = class extends EventEmitter {
       site: current.site,
       category: "PROXY",
       taskKey: null,
-      message: `Connected ${proxyConfig.protocol.toUpperCase()} proxy ${country.flag} ${exitIp} (${country.code}, ${latencyMs}ms)`,
+      message: `Connected ${proxyConfig.protocol.toUpperCase()} proxy ${country.flag} ${proxyConfig.exitIp}:${portStr} (${probe.latencyMs}ms TCP verified)`,
       details: `Isolated to ${current.partition}`
     });
     this.emit("log", savedLog);
-    return updated;
+    return { ok: true, slot: updated };
   }
   disconnectProxy(browserId) {
     const current = getBrowserProfile(browserId);
@@ -3307,13 +4696,26 @@ var AutomationManager = class extends EventEmitter {
       const trimmed = patch.navigateUrl.trim();
       const safeUrl = trimmed === "about:newtab" || /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
       const tabTitle = safeUrl === "about:newtab" ? "New Tab" : safeUrl.replace(/^https?:\/\//, "").slice(0, 32);
-      controller.navigatePrimary(safeUrl, tabTitle);
-      nextTabs = nextTabs.map((t) => t.active ? { ...t, url: safeUrl, title: tabTitle } : t);
-      if (safeUrl !== "about:newtab") {
-        nextHistory = [
-          { url: safeUrl, title: safeUrl.replace(/^https?:\/\//, "").slice(0, 40), visitedAt: (/* @__PURE__ */ new Date()).toISOString() },
-          ...nextHistory
-        ].slice(0, 60);
+      if (patch.navigateTabId === "worker-tab-2") {
+      } else {
+        const targetTabId = typeof patch.navigateTabId === "string" && nextTabs.some((t) => t.id === patch.navigateTabId) ? patch.navigateTabId : nextTabs.find((t) => t.active)?.id ?? nextTabs[0]?.id;
+        const isTargetActive = nextTabs.some((t) => t.id === targetTabId && t.active);
+        if (isTargetActive || !patch.navigateTabId) {
+          controller.navigatePrimary(safeUrl, tabTitle);
+        }
+        nextTabs = nextTabs.map(
+          (t) => t.id === targetTabId ? { ...t, url: safeUrl, title: tabTitle } : t
+        );
+        if (safeUrl !== "about:newtab") {
+          nextHistory = [
+            {
+              url: safeUrl,
+              title: safeUrl.replace(/^https?:\/\//, "").slice(0, 40),
+              visitedAt: (/* @__PURE__ */ new Date()).toISOString()
+            },
+            ...nextHistory
+          ].slice(0, 60);
+        }
       }
     } else if (patch.tabs && patch.tabs.length > 0) {
       const activeTab = patch.tabs.find((t) => t.active) ?? patch.tabs[0];
@@ -3359,17 +4761,19 @@ var AutomationManager = class extends EventEmitter {
         this.emit("log", savedLog);
       }
     }
+    const nextProxyUrl = typeof patch.proxyUrl === "string" ? patch.proxyUrl.trim().slice(0, 240) : current.proxyUrl;
+    const nextProxyConfig = patch.proxyConfig ?? (typeof patch.proxyUrl === "string" ? parseProxyEndpointString(nextProxyUrl) : current.proxyConfig);
     const updatedConfig = saveBrowserProfile({
       ...current,
       name: nextName,
       accentColor: patch.accentColor ?? current.accentColor,
       windowActive: typeof patch.windowActive === "boolean" ? patch.windowActive : current.windowActive,
       muted: typeof patch.muted === "boolean" ? patch.muted : current.muted,
-      desktopSite: typeof patch.desktopSite === "boolean" ? patch.desktopSite : current.desktopSite,
+      desktopSite: typeof patch.desktopSite === "boolean" ? patch.desktopSite : patch.site && patch.site !== current.site && (patch.site === "AVISO" || patch.site === "SEO_FAST") ? false : current.desktopSite,
       countdownStop: typeof patch.countdownStop === "boolean" ? patch.countdownStop : current.countdownStop,
       pageZoom: typeof patch.pageZoom === "number" ? patch.pageZoom : current.pageZoom,
-      proxyUrl: typeof patch.proxyUrl === "string" ? patch.proxyUrl.trim().slice(0, 240) : current.proxyUrl,
-      proxyConfig: patch.proxyConfig ?? current.proxyConfig,
+      proxyUrl: nextProxyUrl,
+      proxyConfig: nextProxyConfig,
       stealth: nextStealth,
       site: nextSite,
       mode: nextMode,
@@ -3760,7 +5164,7 @@ var RealChromeManager = class extends EventEmitter2 {
       "--remote-allow-origins=*",
       `--window-size=${config.desktopSite ? 1280 : tile.width},${config.desktopSite ? 820 : tile.height}`,
       `--window-position=${tile.x},${tile.y}`,
-      `--user-agent=${ua}`,
+      ...config.desktopSite ? [`--user-agent=${ua}`] : [],
       "--lang=en-US",
       "--no-first-run",
       "--no-default-browser-check",
@@ -3769,8 +5173,7 @@ var RealChromeManager = class extends EventEmitter2 {
       "--disable-background-timer-throttling",
       "--disable-renderer-backgrounding",
       "--disable-backgrounding-occluded-windows",
-      "--disable-blink-features=AutomationControlled",
-      "--enable-features=PersistentOriginTrials"
+      "--disable-blink-features=AutomationControlled"
     ];
     if (process.platform === "linux") {
       args.push("--password-store=basic");
@@ -3782,7 +5185,7 @@ var RealChromeManager = class extends EventEmitter2 {
     if (proxyArg) {
       args.push(`--proxy-server=${proxyArg}`);
     }
-    args.push(startUrl);
+    args.push("about:blank");
     let child;
     try {
       child = spawn(this.detected.executablePath, args, {
@@ -3815,7 +5218,8 @@ var RealChromeManager = class extends EventEmitter2 {
       nextMsgId: 1,
       pending: /* @__PURE__ */ new Map(),
       automationTimer: null,
-      lastAppliedTargetId: null
+      lastAppliedTargetId: null,
+      chromeFullVersion: "131.0.6778.200"
     };
     this.sessions.set(config.browserId, session);
     this.emitStatus();
@@ -3825,13 +5229,13 @@ var RealChromeManager = class extends EventEmitter2 {
     child.once("error", () => {
       this.cleanupSession(config.browserId);
     });
-    void this.attachCdpAndEmulate(session, config);
+    void this.attachCdpAndEmulate(session, config, startUrl);
     return {
       ok: true,
       instance: this.getStatus().instances[config.browserId]
     };
   }
-  async attachCdpAndEmulate(session, config) {
+  async attachCdpAndEmulate(session, config, initialUrl) {
     let target = null;
     for (let attempt = 0; attempt < 25; attempt++) {
       if (!this.sessions.has(session.browserId)) return;
@@ -3850,6 +5254,19 @@ var RealChromeManager = class extends EventEmitter2 {
     }
     if (!target?.webSocketDebuggerUrl || !this.sessions.has(session.browserId)) {
       return;
+    }
+    try {
+      const verRes = await fetch(`http://127.0.0.1:${session.debugPort}/json/version`, {
+        signal: AbortSignal.timeout(1200)
+      });
+      if (verRes.ok) {
+        const verInfo = await verRes.json();
+        const m = String(verInfo?.Browser || "").match(/Chrome\/(\d+\.\d+\.\d+\.\d+)/);
+        if (m?.[1]) {
+          session.chromeFullVersion = m[1];
+        }
+      }
+    } catch {
     }
     try {
       const ws = new WebSocket(target.webSocketDebuggerUrl);
@@ -3900,7 +5317,14 @@ var RealChromeManager = class extends EventEmitter2 {
       });
       session.cdpConnected = true;
       await this.sendCdp(session, "Page.enable");
+      await this.sendCdp(session, "Network.enable").catch(() => {
+      });
       await this.applyMobileEmulation(session, config);
+      if (initialUrl && initialUrl !== "about:blank") {
+        await this.sendCdp(session, "Page.navigate", { url: initialUrl }).catch(() => {
+        });
+        session.currentUrl = initialUrl;
+      }
       this.emitStatus();
     } catch {
       session.cdpConnected = false;
@@ -3936,7 +5360,10 @@ var RealChromeManager = class extends EventEmitter2 {
     const h = config.stealth.viewportHeight || 914;
     const dpr = config.stealth.dpr || 1.75;
     const zoomScale = Math.max(0.5, Math.min(2, (config.pageZoom || 100) / 100));
-    const ua = config.desktopSite ? "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36" : config.stealth.customUserAgent || config.stealth.userAgent;
+    const fullVer = session.chromeFullVersion || "131.0.6778.200";
+    const majorVer = fullVer.split(".")[0] || "131";
+    const rawUa = config.desktopSite ? `Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${fullVer} Safari/537.36` : config.stealth.customUserAgent || config.stealth.userAgent;
+    const ua = rawUa.replace(/Chrome\/\d+\.\d+\.\d+\.\d+/g, `Chrome/${fullVer}`);
     try {
       if (config.desktopSite) {
         await this.sendCdp(session, "Emulation.clearDeviceMetricsOverride");
@@ -3948,14 +5375,16 @@ var RealChromeManager = class extends EventEmitter2 {
           height: h,
           deviceScaleFactor: dpr,
           mobile: true,
-          scale: zoomScale,
+          scale: zoomScale === 1 ? 1 : zoomScale,
           screenWidth: w,
           screenHeight: h,
           screenOrientation: { type: "portraitPrimary", angle: 0 }
         });
-        await this.sendCdp(session, "Emulation.setPageScaleFactor", {
-          pageScaleFactor: zoomScale
-        });
+        if (zoomScale !== 1) {
+          await this.sendCdp(session, "Emulation.setPageScaleFactor", {
+            pageScaleFactor: zoomScale
+          });
+        }
         await this.sendCdp(session, "Emulation.setTouchEmulationEnabled", {
           enabled: true,
           maxTouchPoints: 5
@@ -3966,11 +5395,11 @@ var RealChromeManager = class extends EventEmitter2 {
           platform: "Linux armv8l",
           userAgentMetadata: {
             brands: [
-              { brand: "Google Chrome", version: "131" },
-              { brand: "Chromium", version: "131" },
+              { brand: "Google Chrome", version: majorVer },
+              { brand: "Chromium", version: majorVer },
               { brand: "Not_A Brand", version: "24" }
             ],
-            fullVersion: "131.0.6778.200",
+            fullVersion: fullVer,
             platform: "Android",
             platformVersion: `${config.stealth.androidVersion || "14"}.0.0`,
             architecture: "arm",
@@ -3980,18 +5409,17 @@ var RealChromeManager = class extends EventEmitter2 {
         });
         session.viewport = `${Math.round(w * dpr)}\xD7${Math.round(h * dpr)} (${w}dp \xB7 ${config.pageZoom || 100}%)`;
       }
-      const stealthScript = `
-        try {
-          Object.defineProperty(navigator, 'webdriver', { get: () => false, configurable: true });
-          Object.defineProperty(navigator, 'maxTouchPoints', { get: () => ${config.desktopSite ? 0 : 5}, configurable: true });
-          Object.defineProperty(navigator, 'deviceMemory', { get: () => ${config.stealth.ramGb || 8}, configurable: true });
-          Object.defineProperty(navigator, 'hardwareConcurrency', { get: () => ${config.stealth.cpuCores || 8}, configurable: true });
-        } catch (e) {}
-      `;
-      await this.sendCdp(session, "Page.addScriptToEvaluateOnNewDocument", {
-        source: stealthScript
-      });
     } catch {
+    }
+  }
+  async getCookies(browserId) {
+    const session = this.sessions.get(browserId);
+    if (!session || !session.cdpConnected) return [];
+    try {
+      const res = await this.sendCdp(session, "Network.getAllCookies");
+      return Array.isArray(res?.cookies) ? res.cookies : [];
+    } catch {
+      return [];
     }
   }
   async navigateProfile(browserId, url) {
@@ -4197,7 +5625,7 @@ var RealChromeManager = class extends EventEmitter2 {
 };
 
 // server.ts
-var PORT = 3e3;
+var PORT = Number(process.env.PORT || 3e3);
 var BROWSER_ID_REGEX = /^browser-\d{2,5}$/;
 var VALID_SIM_EVENTS = /* @__PURE__ */ new Set([
   "STALL",
@@ -4211,11 +5639,15 @@ var VALID_SIM_EVENTS = /* @__PURE__ */ new Set([
 function isValidBrowserId(id) {
   return BROWSER_ID_REGEX.test(id);
 }
-async function startServer() {
+async function startServer(portOverride) {
+  const activePort = Number(portOverride || PORT);
   const app = express();
   app.use(express.json({ limit: "512kb" }));
   const manager = new AutomationManager();
   const realChrome = new RealChromeManager();
+  app.get("/api/health", (_req, res) => {
+    res.json({ ok: true, app: "24moneybd", port: activePort });
+  });
   app.get("/api/bootstrap", (_req, res) => {
     res.json({
       slots: manager.getAllSlots(),
@@ -4292,6 +5724,25 @@ async function startServer() {
       summary: manager.getDashboardSummary()
     });
   });
+  app.post("/api/fleet/delete-selected", async (req, res) => {
+    const rawIds = Array.isArray(req.body?.browserIds) ? req.body.browserIds : [];
+    const validIds = Array.from(
+      new Set(rawIds.filter((id) => typeof id === "string" && isValidBrowserId(id)))
+    );
+    if (validIds.length === 0) {
+      res.status(400).json({ error: "No valid browser profiles selected" });
+      return;
+    }
+    await Promise.all(validIds.map((id) => realChrome.closeProfile(id).catch(() => false)));
+    const deletedIds = manager.deleteProfilesBulk(validIds);
+    res.json({
+      ok: true,
+      deletedCount: deletedIds.length,
+      deletedIds,
+      slots: manager.getAllSlots(),
+      summary: manager.getDashboardSummary()
+    });
+  });
   app.patch("/api/browsers/:id/config", (req, res) => {
     const id = req.params.id;
     if (!isValidBrowserId(id)) {
@@ -4345,6 +5796,7 @@ async function startServer() {
     if (Array.isArray(body.bookmarks)) patch.bookmarks = body.bookmarks;
     if (Array.isArray(body.history)) patch.history = body.history;
     if (typeof body.navigateUrl === "string") patch.navigateUrl = body.navigateUrl;
+    if (typeof body.navigateTabId === "string") patch.navigateTabId = body.navigateTabId;
     const updated = manager.updateProfileConfig(id, patch);
     if (!updated) {
       res.status(404).json({ error: "Browser slot not found" });
@@ -4358,7 +5810,7 @@ async function startServer() {
     }
     res.json({ slot: updated, summary: manager.getDashboardSummary() });
   });
-  app.post("/api/browsers/:id/proxy/test", (req, res) => {
+  app.post("/api/browsers/:id/proxy/test", async (req, res) => {
     const id = req.params.id;
     if (!isValidBrowserId(id)) {
       res.status(400).json({ error: "Invalid browser slot identifier" });
@@ -4372,18 +5824,19 @@ async function startServer() {
       res.status(400).json({ error: "Proxy host and port are required" });
       return;
     }
-    const slot = manager.testAndConnectProxy(id, {
+    const result = await manager.testAndConnectProxy(id, {
       protocol,
       host,
       port,
       username: typeof body.username === "string" ? body.username : "",
       password: typeof body.password === "string" ? body.password : ""
     });
-    if (!slot) {
-      res.status(404).json({ error: "Browser slot not found" });
+    if (!result.ok || !result.slot) {
+      const status = result.reason === "Browser slot not found" ? 404 : 400;
+      res.status(status).json({ error: result.reason || "Proxy connection test failed" });
       return;
     }
-    res.json({ slot, summary: manager.getDashboardSummary() });
+    res.json({ slot: result.slot, summary: manager.getDashboardSummary() });
   });
   app.post("/api/browsers/:id/proxy/disconnect", (req, res) => {
     const id = req.params.id;
@@ -4449,6 +5902,22 @@ async function startServer() {
       return;
     }
     res.json({ slot, summary: manager.getDashboardSummary() });
+  });
+  app.post("/api/browsers/:id/surfing-event", (req, res) => {
+    const id = req.params.id;
+    if (!isValidBrowserId(id)) {
+      res.status(400).json({ error: "Invalid browser slot identifier" });
+      return;
+    }
+    const ok = manager.handleExternalSurfingEvent(
+      id,
+      req.body && typeof req.body === "object" ? req.body : {}
+    );
+    if (!ok) {
+      res.status(404).json({ error: "Browser slot not found" });
+      return;
+    }
+    res.json({ ok: true });
   });
   const handleIsolatedBrowse = async (req, res) => {
     const browserId = typeof req.query.browserId === "string" ? req.query.browserId : "";
@@ -4659,6 +6128,15 @@ async function startServer() {
     const ok = await realChrome.bringToFront(id);
     res.json({ ok });
   });
+  app.get("/api/chrome/:id/cookies", async (req, res) => {
+    const id = req.params.id;
+    if (!isValidBrowserId(id)) {
+      res.status(400).json({ error: "Invalid browser slot identifier" });
+      return;
+    }
+    const cookies = await realChrome.getCookies(id);
+    res.json({ ok: true, cookies });
+  });
   app.post("/api/chrome/launch-all", async (req, res) => {
     const rawIds = Array.isArray(req.body?.browserIds) ? req.body.browserIds : void 0;
     const validIds = rawIds ? new Set(rawIds.filter((id) => typeof id === "string" && isValidBrowserId(id))) : null;
@@ -4709,6 +6187,10 @@ async function startServer() {
     const result = manager.startAllWindows();
     res.json({ ...result, slots: manager.getAllSlots(), summary: manager.getDashboardSummary() });
   });
+  app.post("/api/fleet/restore-defaults", (_req, res) => {
+    const result = manager.restoreDefaultProfiles();
+    res.json({ ...result, summary: manager.getDashboardSummary() });
+  });
   app.post("/api/fleet/start-all", (req, res) => {
     const rawIds = Array.isArray(req.body?.browserIds) ? req.body.browserIds : void 0;
     const validIds = rawIds ? rawIds.filter((id) => typeof id === "string" && isValidBrowserId(id)) : void 0;
@@ -4746,6 +6228,10 @@ async function startServer() {
       followLimitsEnabled: body.followLimitsEnabled,
       hourlyLimit: typeof body.hourlyLimit === "number" ? body.hourlyLimit : void 0,
       dailyLimit: typeof body.dailyLimit === "number" ? body.dailyLimit : void 0,
+      igHourlyLimit: typeof body.igHourlyLimit === "number" ? body.igHourlyLimit : void 0,
+      igDailyLimit: typeof body.igDailyLimit === "number" ? body.igDailyLimit : void 0,
+      ttHourlyLimit: typeof body.ttHourlyLimit === "number" ? body.ttHourlyLimit : void 0,
+      ttDailyLimit: typeof body.ttDailyLimit === "number" ? body.ttDailyLimit : void 0,
       noTaskWaitEnabled: body.noTaskWaitEnabled,
       adBlockerEnabled: body.adBlockerEnabled,
       liteModeEnabled: body.liteModeEnabled,
@@ -4829,16 +6315,38 @@ data: ${JSON.stringify(data)}
       res.sendFile(path3.join(distDir, "index.html"));
     });
   }
-  app.listen(PORT, "0.0.0.0", () => {
-    console.log(`24moneybd - Multi Mobile Browser Pro server listening on http://0.0.0.0:${PORT}`);
+  const listenHost = process.env.ELECTRON_DESKTOP === "1" ? "127.0.0.1" : "0.0.0.0";
+  const httpServer = await new Promise((resolve, reject) => {
+    const srv = app.listen(activePort, listenHost, () => {
+      console.log(`24moneybd - Multi Mobile Browser Pro server listening on http://${listenHost}:${activePort}`);
+      resolve(srv);
+    });
+    srv.once("error", reject);
   });
-  const gracefulShutdown = () => {
-    void realChrome.closeAll().finally(() => process.exit(0));
+  const closeServer = async () => {
+    try {
+      await realChrome.closeAll();
+    } catch {
+    }
+    await new Promise((resolve) => {
+      httpServer.close(() => resolve());
+    });
   };
-  process.once("SIGINT", gracefulShutdown);
-  process.once("SIGTERM", gracefulShutdown);
+  if (process.env.ELECTRON_IN_PROCESS !== "1") {
+    const gracefulShutdown = () => {
+      void closeServer().finally(() => process.exit(0));
+    };
+    process.once("SIGINT", gracefulShutdown);
+    process.once("SIGTERM", gracefulShutdown);
+  }
+  return { app, server: httpServer, port: activePort, close: closeServer };
 }
-startServer().catch((err) => {
-  console.error("Failed to start server:", err);
-  process.exit(1);
-});
+if (process.env.ELECTRON_IN_PROCESS !== "1") {
+  startServer().catch((err) => {
+    console.error("Failed to start server:", err);
+    process.exit(1);
+  });
+}
+export {
+  startServer
+};

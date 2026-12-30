@@ -7,7 +7,7 @@ import { RealChromeManager } from './server/browser/RealChromeManager.ts';
 import { TASK_SITES } from './shared/platforms.ts';
 import type { TaskSite } from './shared/types.ts';
 
-const PORT = 3000;
+const PORT = Number(process.env.PORT || 3000);
 const BROWSER_ID_REGEX = /^browser-\d{2,5}$/;
 const VALID_SIM_EVENTS = new Set([
   'STALL',
@@ -23,12 +23,17 @@ function isValidBrowserId(id: string): boolean {
   return BROWSER_ID_REGEX.test(id);
 }
 
-async function startServer() {
+export async function startServer(portOverride?: number) {
+  const activePort = Number(portOverride || PORT);
   const app = express();
   app.use(express.json({ limit: '512kb' }));
 
   const manager = new AutomationManager();
   const realChrome = new RealChromeManager();
+
+  app.get('/api/health', (_req, res) => {
+    res.json({ ok: true, app: '24moneybd', port: activePort });
+  });
 
   app.get('/api/bootstrap', (_req, res) => {
     res.json({
@@ -125,6 +130,26 @@ async function startServer() {
     });
   });
 
+  app.post('/api/fleet/delete-selected', async (req, res) => {
+    const rawIds = Array.isArray(req.body?.browserIds) ? (req.body.browserIds as unknown[]) : [];
+    const validIds = Array.from(
+      new Set(rawIds.filter((id): id is string => typeof id === 'string' && isValidBrowserId(id)))
+    );
+    if (validIds.length === 0) {
+      res.status(400).json({ error: 'No valid browser profiles selected' });
+      return;
+    }
+    await Promise.all(validIds.map((id) => realChrome.closeProfile(id).catch(() => false)));
+    const deletedIds = manager.deleteProfilesBulk(validIds);
+    res.json({
+      ok: true,
+      deletedCount: deletedIds.length,
+      deletedIds,
+      slots: manager.getAllSlots(),
+      summary: manager.getDashboardSummary(),
+    });
+  });
+
   app.patch('/api/browsers/:id/config', (req, res) => {
     const id = req.params.id;
     if (!isValidBrowserId(id)) {
@@ -179,6 +204,7 @@ async function startServer() {
     if (Array.isArray(body.bookmarks)) patch.bookmarks = body.bookmarks;
     if (Array.isArray(body.history)) patch.history = body.history;
     if (typeof body.navigateUrl === 'string') patch.navigateUrl = body.navigateUrl;
+    if (typeof body.navigateTabId === 'string') patch.navigateTabId = body.navigateTabId;
 
     const updated = manager.updateProfileConfig(id, patch);
     if (!updated) {
@@ -194,7 +220,7 @@ async function startServer() {
     res.json({ slot: updated, summary: manager.getDashboardSummary() });
   });
 
-  app.post('/api/browsers/:id/proxy/test', (req, res) => {
+  app.post('/api/browsers/:id/proxy/test', async (req, res) => {
     const id = req.params.id;
     if (!isValidBrowserId(id)) {
       res.status(400).json({ error: 'Invalid browser slot identifier' });
@@ -211,18 +237,19 @@ async function startServer() {
       res.status(400).json({ error: 'Proxy host and port are required' });
       return;
     }
-    const slot = manager.testAndConnectProxy(id, {
+    const result = await manager.testAndConnectProxy(id, {
       protocol,
       host,
       port,
       username: typeof body.username === 'string' ? body.username : '',
       password: typeof body.password === 'string' ? body.password : '',
     });
-    if (!slot) {
-      res.status(404).json({ error: 'Browser slot not found' });
+    if (!result.ok || !result.slot) {
+      const status = result.reason === 'Browser slot not found' ? 404 : 400;
+      res.status(status).json({ error: result.reason || 'Proxy connection test failed' });
       return;
     }
-    res.json({ slot, summary: manager.getDashboardSummary() });
+    res.json({ slot: result.slot, summary: manager.getDashboardSummary() });
   });
 
   app.post('/api/browsers/:id/proxy/disconnect', (req, res) => {
@@ -297,6 +324,24 @@ async function startServer() {
       return;
     }
     res.json({ slot, summary: manager.getDashboardSummary() });
+  });
+
+  // Native Electron PR Social Surfing Engine telemetry bridge
+  app.post('/api/browsers/:id/surfing-event', (req, res) => {
+    const id = req.params.id;
+    if (!isValidBrowserId(id)) {
+      res.status(400).json({ error: 'Invalid browser slot identifier' });
+      return;
+    }
+    const ok = manager.handleExternalSurfingEvent(
+      id,
+      req.body && typeof req.body === 'object' ? (req.body as Record<string, unknown>) : {}
+    );
+    if (!ok) {
+      res.status(404).json({ error: 'Browser slot not found' });
+      return;
+    }
+    res.json({ ok: true });
   });
 
   // SSRF-hardened Per-Profile Isolated Live Browsing Proxy (GET & POST forms, isolated per persist:browser-XX)
@@ -532,6 +577,16 @@ async function startServer() {
     res.json({ ok });
   });
 
+  app.get('/api/chrome/:id/cookies', async (req, res) => {
+    const id = req.params.id;
+    if (!isValidBrowserId(id)) {
+      res.status(400).json({ error: 'Invalid browser slot identifier' });
+      return;
+    }
+    const cookies = await realChrome.getCookies(id);
+    res.json({ ok: true, cookies });
+  });
+
   app.post('/api/chrome/launch-all', async (req, res) => {
     const rawIds = Array.isArray(req.body?.browserIds) ? req.body.browserIds : undefined;
     const validIds = rawIds
@@ -592,6 +647,11 @@ async function startServer() {
     res.json({ ...result, slots: manager.getAllSlots(), summary: manager.getDashboardSummary() });
   });
 
+  app.post('/api/fleet/restore-defaults', (_req, res) => {
+    const result = manager.restoreDefaultProfiles();
+    res.json({ ...result, summary: manager.getDashboardSummary() });
+  });
+
   app.post('/api/fleet/start-all', (req, res) => {
     const rawIds = Array.isArray(req.body?.browserIds) ? req.body.browserIds : undefined;
     const validIds = rawIds
@@ -636,6 +696,10 @@ async function startServer() {
       followLimitsEnabled: body.followLimitsEnabled,
       hourlyLimit: typeof body.hourlyLimit === 'number' ? body.hourlyLimit : undefined,
       dailyLimit: typeof body.dailyLimit === 'number' ? body.dailyLimit : undefined,
+      igHourlyLimit: typeof body.igHourlyLimit === 'number' ? body.igHourlyLimit : undefined,
+      igDailyLimit: typeof body.igDailyLimit === 'number' ? body.igDailyLimit : undefined,
+      ttHourlyLimit: typeof body.ttHourlyLimit === 'number' ? body.ttHourlyLimit : undefined,
+      ttDailyLimit: typeof body.ttDailyLimit === 'number' ? body.ttDailyLimit : undefined,
       noTaskWaitEnabled: body.noTaskWaitEnabled,
       adBlockerEnabled: body.adBlockerEnabled,
       liteModeEnabled: body.liteModeEnabled,
@@ -730,18 +794,38 @@ async function startServer() {
     });
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
-    console.log(`24moneybd - Multi Mobile Browser Pro server listening on http://0.0.0.0:${PORT}`);
+  const listenHost = process.env.ELECTRON_DESKTOP === '1' ? '127.0.0.1' : '0.0.0.0';
+  const httpServer = await new Promise<import('node:http').Server>((resolve, reject) => {
+    const srv = app.listen(activePort, listenHost, () => {
+      console.log(`24moneybd - Multi Mobile Browser Pro server listening on http://${listenHost}:${activePort}`);
+      resolve(srv);
+    });
+    srv.once('error', reject);
   });
 
-  const gracefulShutdown = () => {
-    void realChrome.closeAll().finally(() => process.exit(0));
+  const closeServer = async () => {
+    try {
+      await realChrome.closeAll();
+    } catch {}
+    await new Promise<void>((resolve) => {
+      httpServer.close(() => resolve());
+    });
   };
-  process.once('SIGINT', gracefulShutdown);
-  process.once('SIGTERM', gracefulShutdown);
+
+  if (process.env.ELECTRON_IN_PROCESS !== '1') {
+    const gracefulShutdown = () => {
+      void closeServer().finally(() => process.exit(0));
+    };
+    process.once('SIGINT', gracefulShutdown);
+    process.once('SIGTERM', gracefulShutdown);
+  }
+
+  return { app, server: httpServer, port: activePort, close: closeServer };
 }
 
-startServer().catch((err) => {
-  console.error('Failed to start server:', err);
-  process.exit(1);
-});
+if (process.env.ELECTRON_IN_PROCESS !== '1') {
+  startServer().catch((err) => {
+    console.error('Failed to start server:', err);
+    process.exit(1);
+  });
+}

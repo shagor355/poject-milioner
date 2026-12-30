@@ -347,6 +347,21 @@ export class IsolatedBrowseProxy {
       };
     }
 
+    const isHtmlDocRequest =
+      (!opts?.method || opts.method.toUpperCase() === 'GET') &&
+      (!opts?.accept || opts.accept.includes('text/html'));
+    if (isHtmlDocRequest && isYoutubePageHost(currentUrl.hostname)) {
+      return {
+        finalUrl: currentUrl.toString(),
+        status: 200,
+        contentType: 'text/html; charset=utf-8',
+        body: renderYouTubeProxyHtml(currentUrl.toString(), config.browserId),
+        blockedAd: false,
+        challengeBypass: true,
+        isStaticAsset: false,
+      };
+    }
+
     const ua = config.desktopSite
       ? DESKTOP_CHROME_UA
       : config.stealth.customUserAgent || config.stealth.userAgent;
@@ -445,6 +460,55 @@ export class IsolatedBrowseProxy {
 
     const finalUrl = currentUrl.toString();
     const challengeBypass = isChallengeOrCaptchaUrl(finalUrl);
+
+    if (finalUrl.includes('google.com/sorry')) {
+      let queryParam = '';
+      try {
+        const origTarget = new URL(targetUrlRaw);
+        const q = origTarget.searchParams.get('q') || '';
+        if (q) queryParam = q;
+      } catch {}
+      const ddgUrl = queryParam
+        ? `https://html.duckduckgo.com/html/?q=${encodeURIComponent(queryParam)}`
+        : 'https://html.duckduckgo.com/html/';
+      const html = renderGoogleSorryFallbackHtml(targetUrlRaw, ddgUrl, config.browserId);
+      return {
+        finalUrl,
+        status: 200,
+        contentType: 'text/html; charset=utf-8',
+        body: html,
+        blockedAd: false,
+        challengeBypass: true,
+        isStaticAsset: false,
+      };
+    }
+
+    if (
+      (currentUrl.hostname === 'accounts.google.com' || currentUrl.hostname === 'accounts.youtube.com') &&
+      lowerCt.includes('text/html')
+    ) {
+      return {
+        finalUrl,
+        status: 200,
+        contentType: 'text/html; charset=utf-8',
+        body: renderGoogleAuthFallbackHtml(targetUrlRaw, config.browserId),
+        blockedAd: false,
+        challengeBypass: true,
+        isStaticAsset: false,
+      };
+    }
+
+    if (isYoutubePageHost(currentUrl.hostname) && lowerCt.includes('text/html')) {
+      return {
+        finalUrl,
+        status: 200,
+        contentType: 'text/html; charset=utf-8',
+        body: renderYouTubeProxyHtml(finalUrl, config.browserId),
+        blockedAd: false,
+        challengeBypass: true,
+        isStaticAsset: false,
+      };
+    }
 
     if (lowerCt.includes('text/html') || lowerCt.includes('application/xhtml+xml')) {
       let html = rawBuf.toString('utf8');
@@ -997,3 +1061,189 @@ export function renderProxyErrorHtml(targetUrl: string, errorMessage: string, br
 </body>
 </html>`;
 }
+
+export function renderGoogleSorryFallbackHtml(
+  targetUrl: string,
+  ddgUrl: string,
+  browserId = ''
+): string {
+  const safeUrl = targetUrl.replace(/[&<>"']/g, (c) =>
+    ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] || c
+  );
+  return `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <style>
+    body { margin: 0; font-family: Inter, system-ui, sans-serif; background: #070A11; color: #F8FAFC; display: flex; align-items: center; justify-content: center; min-height: 100vh; padding: 16px; box-sizing: border-box; }
+    .card { max-width: 340px; width: 100%; background: #131B2B; border: 1px solid #283754; border-radius: 14px; padding: 18px; }
+    .title { font-size: 14px; font-weight: 700; color: #FBBF24; margin: 0 0 8px; }
+    .url { font-family: monospace; font-size: 11px; color: #38BDF8; word-break: break-all; margin-bottom: 10px; }
+    .msg { font-size: 12px; color: #94A3B8; line-height: 1.5; margin: 0 0 12px; }
+    .actions { display: flex; flex-direction: column; gap: 8px; }
+    .btn { width: 100%; padding: 9px 12px; border-radius: 8px; border: 0; font-weight: 700; font-size: 12px; cursor: pointer; }
+    .btn-primary { background: #00F5B8; color: #070A11; }
+    .btn-secondary { background: #38BDF8; color: #070A11; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="title">Google Search Blocked Cloud Proxy</div>
+    <div class="url">${safeUrl}</div>
+    <p class="msg">Google reCAPTCHA rejects localhost web-proxy frames. Search directly via DuckDuckGo or open this profile in Real Chrome / the Windows .EXE.</p>
+    <div class="actions">
+      <button class="btn btn-primary" onclick="window.parent.postMessage({type:'24MB_NAV',browserId:${JSON.stringify(
+        browserId
+      )},url:${JSON.stringify(ddgUrl)},source:'sorry_fallback'}, window.location.origin)">Search with DuckDuckGo</button>
+      <button class="btn btn-secondary" onclick="window.parent.postMessage({type:'24MB_OPEN_REAL_CHROME',browserId:${JSON.stringify(
+        browserId
+      )},url:${JSON.stringify(targetUrl)}}, window.location.origin)">Open in Real Chrome (720×1600)</button>
+    </div>
+  </div>
+</body>
+</html>`;
+}
+
+export function renderGoogleAuthFallbackHtml(targetUrl: string, browserId = ''): string {
+  const safeUrl = targetUrl.replace(/[&<>"']/g, (c) =>
+    ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] || c
+  );
+  return `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <style>
+    body { margin: 0; font-family: Inter, system-ui, sans-serif; background: #070A11; color: #F8FAFC; display: flex; align-items: center; justify-content: center; min-height: 100vh; padding: 16px; box-sizing: border-box; }
+    .card { max-width: 340px; width: 100%; background: #131B2B; border: 1px solid #283754; border-radius: 14px; padding: 18px; }
+    .title { font-size: 14px; font-weight: 700; color: #FB7185; margin: 0 0 8px; }
+    .url { font-family: monospace; font-size: 11px; color: #38BDF8; word-break: break-all; margin-bottom: 10px; }
+    .msg { font-size: 12px; color: #94A3B8; line-height: 1.5; margin: 0 0 12px; }
+    .btn { width: 100%; padding: 9px 12px; border-radius: 8px; border: 0; background: #00F5B8; color: #070A11; font-weight: 700; font-size: 12px; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="title">Google Sign-In Needs Native Browser</div>
+    <div class="url">${safeUrl}</div>
+    <p class="msg">Google Account login blocks localhost web proxies (HTTP 401 Malformed). Sign in using the updated Windows .EXE or launch this profile in Real Chrome below.</p>
+    <button class="btn" onclick="window.parent.postMessage({type:'24MB_OPEN_REAL_CHROME',browserId:${JSON.stringify(
+      browserId
+    )},url:${JSON.stringify(targetUrl)}}, window.location.origin)">Open in Real Chrome (720×1600)</button>
+  </div>
+</body>
+</html>`;
+}
+
+function isYoutubePageHost(hostname: string): boolean {
+  const host = hostname.toLowerCase();
+  return (
+    host === 'youtube.com' ||
+    host === 'www.youtube.com' ||
+    host === 'm.youtube.com' ||
+    host === 'music.youtube.com' ||
+    host === 'youtu.be'
+  );
+}
+
+function extractYoutubeVideoId(rawUrl: string): string | null {
+  try {
+    const u = new URL(rawUrl);
+    const host = u.hostname.toLowerCase();
+    if (host === 'youtu.be') {
+      const id = u.pathname.replace(/^\/+/, '').split('/')[0];
+      return /^[a-zA-Z0-9_-]{6,20}$/.test(id) ? id : null;
+    }
+    const vParam = u.searchParams.get('v');
+    if (vParam && /^[a-zA-Z0-9_-]{6,20}$/.test(vParam)) return vParam;
+    const match = u.pathname.match(/^\/(?:shorts|live|embed)\/([a-zA-Z0-9_-]{6,20})/);
+    if (match?.[1]) return match[1];
+  } catch {}
+  return null;
+}
+
+export function renderYouTubeProxyHtml(targetUrl: string, browserId = ''): string {
+  const videoId = extractYoutubeVideoId(targetUrl);
+  let searchQuery = '';
+  try {
+    searchQuery = new URL(targetUrl).searchParams.get('search_query') || '';
+  } catch {}
+  const ddgVideoSearchUrl = searchQuery
+    ? `https://html.duckduckgo.com/html/?q=${encodeURIComponent(searchQuery + ' site:youtube.com')}`
+    : 'https://html.duckduckgo.com/html/?q=site%3Ayoutube.com';
+
+  const safeUrl = targetUrl.replace(/[&<>"']/g, (c) =>
+    ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] || c
+  );
+
+  const embedBlock = videoId
+    ? `<div class="player-wrap"><iframe src="https://www.youtube-nocookie.com/embed/${videoId}?autoplay=1&rel=0&playsinline=1" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe></div>`
+    : `<div class="empty-box">Paste any YouTube video URL or ID below to watch directly, or open full logged-in YouTube in Real Chrome / the Windows .EXE app.</div>`;
+
+  return `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>YouTube — Profile ${browserId.replace(/[&<>"']/g, '')}</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: Inter, system-ui, sans-serif; background: #0B0F19; color: #F8FAFC; min-height: 100vh; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+    .hdr { display: flex; align-items: center; justify-content: space-between; padding: 8px 10px; background: #131B2B; border: 1px solid #283754; border-radius: 10px; }
+    .brand { display: flex; align-items: center; gap: 7px; font-weight: 700; font-size: 13px; color: #F8FAFC; }
+    .badge { font-size: 10px; font-family: monospace; color: #38BDF8; background: #0B192C; border: 1px solid #1E3A5F; padding: 2px 6px; border-radius: 5px; }
+    .player-wrap { position: relative; width: 100%; aspect-ratio: 16 / 9; background: #000; border-radius: 10px; overflow: hidden; border: 1px solid #283754; }
+    .player-wrap iframe { width: 100%; height: 100%; border: 0; }
+    .empty-box { padding: 16px; background: #131B2B; border: 1px dashed #334766; border-radius: 10px; font-size: 12px; line-height: 1.5; color: #CBD5E1; text-align: center; }
+    .form-box { display: flex; gap: 6px; }
+    .input { flex: 1; background: #070A11; border: 1px solid #283754; border-radius: 8px; padding: 8px 10px; color: #F8FAFC; font-size: 12px; outline: none; }
+    .input:focus { border-color: #38BDF8; }
+    .btn { padding: 8px 12px; border-radius: 8px; border: 0; font-weight: 700; font-size: 12px; cursor: pointer; }
+    .btn-play { background: #EF4444; color: #FFFFFF; }
+    .btn-chrome { background: #00F5B8; color: #070A11; width: 100%; padding: 10px; }
+    .btn-search { background: #1E293B; color: #E2E8F0; border: 1px solid #334155; width: 100%; padding: 8px; }
+    .url { font-family: monospace; font-size: 10px; color: #64748B; word-break: break-all; }
+  </style>
+</head>
+<body>
+  <div class="hdr">
+    <div class="brand">▶ YouTube Player</div>
+    <div class="badge">${browserId.replace(/[&<>"']/g, '') || 'Profile'}</div>
+  </div>
+  ${embedBlock}
+  <form class="form-box" onsubmit="return openVideo(event)">
+    <input id="ytInput" class="input" type="text" placeholder="Paste YouTube link or video ID (e.g. dQw4w9WgXcQ)..." value="${safeUrl}" />
+    <button class="btn btn-play" type="submit">Play</button>
+  </form>
+  <button class="btn btn-chrome" onclick="window.parent.postMessage({type:'24MB_OPEN_REAL_CHROME',browserId:${JSON.stringify(
+    browserId
+  )},url:${JSON.stringify(targetUrl)}}, window.location.origin)">Open Full Logged-In YouTube in Real Chrome</button>
+  <button class="btn btn-search" onclick="window.parent.postMessage({type:'24MB_NAV',browserId:${JSON.stringify(
+    browserId
+  )},url:${JSON.stringify(ddgVideoSearchUrl)},source:'yt_search'}, window.location.origin)">Search YouTube Videos (DuckDuckGo)</button>
+  <div class="url">${safeUrl}</div>
+  <script>
+    window.parent.postMessage({ type: '24MB_LOADED', browserId: ${JSON.stringify(
+      browserId
+    )}, url: ${JSON.stringify(targetUrl)}, title: 'YouTube' }, window.location.origin);
+    function openVideo(e) {
+      e.preventDefault();
+      var val = (document.getElementById('ytInput').value || '').trim();
+      if (!val) return false;
+      var nextUrl = val;
+      if (/^[a-zA-Z0-9_-]{6,20}$/.test(val)) {
+        nextUrl = 'https://m.youtube.com/watch?v=' + val;
+      } else if (!/^https?:\\/\\//i.test(val)) {
+        nextUrl = 'https://html.duckduckgo.com/html/?q=' + encodeURIComponent(val + ' site:youtube.com');
+      }
+      window.parent.postMessage({ type: '24MB_NAV', browserId: ${JSON.stringify(
+        browserId
+      )}, url: nextUrl, source: 'yt_player' }, window.location.origin);
+      return false;
+    }
+  </script>
+</body>
+</html>`;
+}
+

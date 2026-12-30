@@ -7,23 +7,35 @@
     --font-sans: 'DM Sans', system-ui, -apple-system, sans-serif;
     --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
 
-    /* Executive Midnight Carbon Dark Theme Tokens */
-    --bg-void: #070A11;
-    --bg-base: #0C111C;
-    --bg-surface: #131B2B;
-    --bg-elevated: #1A253A;
-    --border-subtle: #1D2940;
-    --border-strong: #283754;
+    /* Executive Midnight Carbon + Cyberpunk Neon + Semantic Red/Green Lock System */
+    --bg-void: #060911;
+    --bg-base: #0B101C;
+    --bg-surface: #111828;
+    --bg-elevated: #1A2338;
+    --border-subtle: #192236;
+    --border-strong: #222D45;
+
+    --neon-space-top: #050814;
+    --neon-space-deep: #091124;
+    --neon-cyan-beam: #00E5FF;
+    --neon-blue-beam: #1D4ED8;
+    --neon-teal-glow: #00F5B8;
+    --neon-rose-border: #F43F5E;
+
     --accent-cyan: #38BDF8;
-    --accent-beam: #00E5FF;
-    --accent-teal: #00F5B8;
+    --accent-emerald: #10B981;
+    --accent-amber: #F59E0B;
+    --accent-rose: #FB7185;
+
     --lock-red: #FF3B5C;
+    --lock-red-light: #FF7A90;
     --lock-green: #10D97B;
+    --lock-green-light: #5CF2A8;
   }
 
   body {
     font-family: var(--font-sans);
-    background-color: #070A11;
+    background-color: #060911;
     color: #F8FAFC;
     letter-spacing: 0.005em;
   }
@@ -42,25 +54,63 @@
   font-variant-numeric: tabular-nums;
 }
 
+.obsidian-void {
+  background-color: #060911;
+}
+
+.obsidian-base {
+  background-color: #0B101C;
+}
+
+.obsidian-surface {
+  background-color: #111828;
+}
+
+.obsidian-elevated {
+  background-color: #1A2338;
+}
+
 .lock-surface-red {
-  background: linear-gradient(135deg, #340E1A 0%, #1F0810 100%);
-  border-color: rgba(255, 59, 92, 0.58);
-  box-shadow: 0 0 14px rgba(255, 59, 92, 0.14);
+  background: linear-gradient(180deg, #340E1A 0%, #1F0810 100%);
+  border-color: rgba(255, 59, 92, 0.6);
+  box-shadow: 0 0 18px rgba(255, 59, 92, 0.22);
 }
 
 .lock-surface-green {
-  background: linear-gradient(135deg, #0A2E20 0%, #071C15 100%);
-  border-color: rgba(16, 217, 123, 0.52);
-  box-shadow: 0 0 14px rgba(16, 217, 123, 0.12);
+  background: linear-gradient(180deg, #0A2E20 0%, #071C15 100%);
+  border-color: rgba(16, 217, 123, 0.56);
+  box-shadow: 0 0 18px rgba(16, 217, 123, 0.18);
 }
 
 .profile-header-neon {
-  background: linear-gradient(180deg, #0C223B 0%, #0A172B 100%);
+  background: linear-gradient(180deg, #050814 0%, #091124 100%);
+}
+
+.neon-card-running {
+  border-color: rgba(0, 229, 255, 0.68);
+  box-shadow:
+    0 0 22px rgba(0, 245, 184, 0.16),
+    0 0 0 1px rgba(0, 229, 255, 0.18);
+}
+
+.neon-card-idle {
+  border-color: rgba(29, 78, 216, 0.58);
+  box-shadow: 0 0 16px rgba(0, 229, 255, 0.08);
+}
+
+.neon-card-locked {
+  border-color: rgba(255, 59, 92, 0.6);
+  box-shadow: 0 0 18px rgba(255, 59, 92, 0.14);
+}
+
+.proxy-micro-strip {
+  background: linear-gradient(90deg, rgba(16, 185, 129, 0.2) 0%, rgba(56, 189, 248, 0.16) 100%);
+  border-color: rgba(16, 185, 129, 0.45);
 }
 
 .glass-dock {
-  background: rgba(8, 19, 36, 0.92);
-  backdrop-filter: blur(14px);
+  background: rgba(6, 9, 17, 0.9);
+  backdrop-filter: blur(16px);
 }
 
 ::-webkit-scrollbar {
@@ -69,14 +119,14 @@
 }
 
 ::-webkit-scrollbar-track {
-  background: #070A11;
+  background: #060911;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #1D2940;
+  background: #192236;
   border-radius: 4px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #283754;
+  background: #222D45;
 }

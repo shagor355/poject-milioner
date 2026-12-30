@@ -71,6 +71,18 @@ export const api = {
       summary: DashboardSummary;
     }>(`/api/browsers/${browserId}`, { method: 'DELETE' }),
 
+  deleteSelectedProfiles: (browserIds: string[]) =>
+    requestJson<{
+      ok: boolean;
+      deletedCount: number;
+      deletedIds: string[];
+      slots: BrowserSlotFull[];
+      summary: DashboardSummary;
+    }>('/api/fleet/delete-selected', {
+      method: 'POST',
+      body: JSON.stringify({ browserIds }),
+    }),
+
   updateBrowserConfig: (
     browserId: string,
     patch: {
@@ -97,6 +109,7 @@ export const api = {
       bookmarks?: BookmarkItem[];
       history?: HistoryItem[];
       navigateUrl?: string;
+      navigateTabId?: string;
     }
   ) =>
     requestJson<{ slot: BrowserSlotFull; summary: DashboardSummary }>(
@@ -202,6 +215,12 @@ export const api = {
   startAllWindows: () =>
     requestJson<{ activatedCount: number; slots: BrowserSlotFull[]; summary: DashboardSummary }>(
       '/api/fleet/start-all-windows',
+      { method: 'POST' }
+    ),
+
+  restoreDefaultProfiles: () =>
+    requestJson<{ restoredCount: number; slots: BrowserSlotFull[]; summary: DashboardSummary }>(
+      '/api/fleet/restore-defaults',
       { method: 'POST' }
     ),
 

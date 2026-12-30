@@ -10,17 +10,48 @@
 'use strict';
 
 (() => {
+  const href = String(window.location.href || '');
+  if (!/^https?:\/\//i.test(href)) return;
+
+  // Scoped Android Mobile fingerprint backup (active ONLY when main process marks this partition as AVISO / SEO_FAST mobile)
+  try {
+    const { ipcRenderer, webFrame } = require('electron');
+    if (ipcRenderer && webFrame) {
+      const fpScript = ipcRenderer.sendSync('desktop:get-android-fingerprint', href);
+      if (typeof fpScript === 'string' && fpScript.length > 0) {
+        void webFrame.executeJavaScript(fpScript, true).catch(() => {});
+      }
+    }
+  } catch {}
+
   const CHALLENGE_PATTERNS = [
     'challenges.cloudflare.com',
+    'cloudflare',
     'turnstile',
     'recaptcha',
     'hcaptcha.com',
-    '/cdn-cgi/challenge-platform',
-    'accounts.google.com/v3/signin',
+    '/cdn-cgi/',
+    'accounts.google.com',
+    'accounts.youtube.com',
+    'mail.google.com',
+    'id.vk.com',
+    'oauth.vk.com',
+    'login.vk.com',
+    'instagram.com/accounts',
+    'instagram.com/challenge',
+    'instagram.com/auth_platform',
+    'accountscenter.instagram.com',
+    'accounts.meta.com',
+    'meta.com',
+    'facebook.com/login',
+    'facebook.com/checkpoint',
+    'facebook.net',
+    'fbsbx.com',
+    'pr.social',
+    'aviso.bz/login',
+    'tiktok.com/login',
+    'x.com/i/flow',
   ];
-
-  const href = String(window.location.href || '');
-  if (!/^https?:\/\//i.test(href)) return;
 
   const lower = href.toLowerCase();
   if (CHALLENGE_PATTERNS.some((p) => lower.includes(p))) return;
@@ -70,4 +101,40 @@
   window.addEventListener('pagehide', syncMirror);
   window.addEventListener('beforeunload', syncMirror);
   window.setInterval(syncMirror, 4000);
+
+  // Background Watch-Timer & Video Playback Keep-Alive:
+  // Keeps YouTube videos and timer pages running even if Windows is minimized or occluded.
+  // Strictly SKIP pr.social/surf (which requires real visibilitychange for Tab 1 <-> Tab 2 & quiz trigger)
+  // and auth/challenge domains (already exited above).
+  const KEEP_VISIBLE_HOSTS = [
+    'youtube.com',
+    'youtu.be',
+    'aviso.bz',
+    'seo-fast.top',
+    'vboost.ru',
+    'vktarget.ru',
+    'turboabonnes.com',
+  ];
+  let hostClean = '';
+  try {
+    hostClean = String(window.location.hostname || '').toLowerCase();
+  } catch {}
+
+  const isKeepAliveTarget =
+    KEEP_VISIBLE_HOSTS.some((h) => hostClean === h || hostClean.endsWith(`.${h}`)) &&
+    !/pr\.social/i.test(hostClean);
+
+  if (isKeepAliveTarget) {
+    try {
+      Object.defineProperty(document, 'hidden', {
+        configurable: true,
+        get: () => false,
+      });
+      Object.defineProperty(document, 'visibilityState', {
+        configurable: true,
+        get: () => 'visible',
+      });
+      document.hasFocus = () => true;
+    } catch {}
+  }
 })();

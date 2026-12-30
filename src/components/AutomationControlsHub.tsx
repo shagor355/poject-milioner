@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import {
   AlertTriangle,
   Check,
+  Clock,
   Compass,
   ExternalLink,
   Heart,
@@ -64,7 +65,9 @@ export const AutomationControlsHub: React.FC<AutomationControlsHubProps> = ({
   const { config, runtime } = slot;
   const siteDef = TASK_SITES[config.site];
   const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState<{ tone: 'error' | 'info'; text: string } | null>(null);
+  const [notice, setNotice] = useState<{ tone: 'error' | 'info' | 'soon'; text: string } | null>(
+    null
+  );
 
   const unlockedTasks = siteDef.tasks.filter((t) => !config.lockedTaskKeys.includes(t.key));
   const enabledUnlockedCount = config.enabledTaskKeys.filter(
@@ -73,6 +76,7 @@ export const AutomationControlsHub: React.FC<AutomationControlsHubProps> = ({
   const lockedCount = config.lockedTaskKeys.filter((k) =>
     siteDef.tasks.some((t) => t.key === k)
   ).length;
+  const openCount = siteDef.tasks.length - lockedCount;
 
   const runAction = async (fn: () => Promise<void>) => {
     setBusy(true);
@@ -92,7 +96,7 @@ export const AutomationControlsHub: React.FC<AutomationControlsHubProps> = ({
     if (nextSite === config.site) return;
     setNotice(null);
     const validKeys = getValidTaskKeysForSite(nextSite);
-    runAction(() =>
+    void runAction(() =>
       onUpdateConfig(config.browserId, {
         site: nextSite,
         mode: 'MULTI',
@@ -109,14 +113,14 @@ export const AutomationControlsHub: React.FC<AutomationControlsHubProps> = ({
       nextLocked
         ? {
             tone: 'error',
-            text: `Profile Master Lock enabled for P${config.slotNumber}. Running automation stopped immediately.`,
+            text: `Profile Master Lock enabled for P${config.slotNumber}. All automation stopped immediately.`,
           }
         : {
             tone: 'info',
-            text: `Profile Master Lock unlocked for P${config.slotNumber}. Ready to run unlocked tasks.`,
+            text: `Profile Master Lock OPEN for P${config.slotNumber}. Unlocked tasks can run.`,
           }
     );
-    runAction(() =>
+    void runAction(() =>
       onUpdateConfig(config.browserId, {
         automationLocked: nextLocked,
       })
@@ -140,7 +144,7 @@ export const AutomationControlsHub: React.FC<AutomationControlsHubProps> = ({
         : `Locked "${taskLabel}" on P${config.slotNumber} — disabled and skipped automatically.`,
     });
 
-    runAction(() =>
+    void runAction(() =>
       onUpdateConfig(config.browserId, {
         lockedTaskKeys: nextLockedKeys,
         enabledTaskKeys: nextEnabledKeys,
@@ -167,12 +171,11 @@ export const AutomationControlsHub: React.FC<AutomationControlsHubProps> = ({
         });
         return;
       }
-      // Single Mode: clicking any unlocked task card IMMEDIATELY starts ONLY that single task
       setNotice({
         tone: 'info',
-        text: `Launching Single Mode: "${taskLabel}" on P${config.slotNumber}…`,
+        text: `Launching Single Run: "${taskLabel}" on P${config.slotNumber}…`,
       });
-      runAction(async () => {
+      void runAction(async () => {
         await onUpdateConfig(config.browserId, {
           mode: 'SINGLE',
           singleTaskKey: taskKey,
@@ -183,14 +186,13 @@ export const AutomationControlsHub: React.FC<AutomationControlsHubProps> = ({
       return;
     }
 
-    // Multi Mode: toggle unlocked task ON/OFF independently
     setNotice(null);
     const isEnabled = config.enabledTaskKeys.includes(taskKey);
     const nextEnabled = isEnabled
       ? config.enabledTaskKeys.filter((k) => k !== taskKey)
       : [...config.enabledTaskKeys, taskKey];
 
-    runAction(() =>
+    void runAction(() =>
       onUpdateConfig(config.browserId, {
         enabledTaskKeys: nextEnabled,
       })
@@ -201,7 +203,7 @@ export const AutomationControlsHub: React.FC<AutomationControlsHubProps> = ({
     if (mode === config.mode) return;
     setNotice(null);
     const firstUnlocked = unlockedTasks[0]?.key ?? null;
-    runAction(() =>
+    void runAction(() =>
       onUpdateConfig(config.browserId, {
         mode,
         singleTaskKey:
@@ -219,154 +221,168 @@ export const AutomationControlsHub: React.FC<AutomationControlsHubProps> = ({
     !config.automationLocked &&
     Boolean(config.singleTaskKey && !config.lockedTaskKeys.includes(config.singleTaskKey));
   const canStart = config.mode === 'SINGLE' ? canStartSingle : canStartMulti;
+  const startLabelCount = config.mode === 'SINGLE' ? (canStartSingle ? 1 : 0) : enabledUnlockedCount;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#070A11]/80 backdrop-blur-sm p-3 sm:p-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#060911]/85 backdrop-blur-sm p-3 sm:p-4">
       <div
         role="dialog"
         aria-modal="true"
-        aria-label={`Automation Controls Hub for ${config.name}`}
-        className="w-full max-w-2xl max-h-[92vh] overflow-hidden rounded-2xl bg-[#0C111C] border border-[#283754] shadow-2xl flex flex-col"
+        aria-label={`Automation Hub for P${config.slotNumber}`}
+        className="w-full max-w-2xl max-h-[92vh] overflow-hidden rounded-2xl bg-[#0B101C] border border-[#222D45] shadow-2xl flex flex-col"
       >
         {/* TOP EXECUTIVE HEADER */}
-        <div className="profile-header-neon px-5 py-4 border-b border-[#283754] space-y-3">
+        <div className="profile-header-neon px-5 py-4 border-b border-[#222D45] space-y-3">
           <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0">
+            <div className="min-w-0 space-y-1">
               <div className="flex flex-wrap items-center gap-2">
-                <span
-                  className="w-2.5 h-2.5 rounded-full shrink-0"
-                  style={{
-                    backgroundColor: config.automationLocked
-                      ? '#FF3B5C'
-                      : runtime.running
-                        ? '#00F5B8'
-                        : siteDef.accentColor,
-                    boxShadow: runtime.running
-                      ? '0 0 10px #00F5B8'
-                      : config.automationLocked
-                        ? '0 0 10px #FF3B5C'
-                        : 'none',
-                  }}
-                />
-                <h2 className="font-display text-base font-bold text-[#F8FAFC] truncate">
-                  P{config.slotNumber} · {config.name}
-                </h2>
-                <span
-                  className="px-2 py-0.5 rounded-md text-[10px] font-bold border"
-                  style={{
-                    color: siteDef.accentColor,
-                    borderColor: `${siteDef.accentColor}55`,
-                    backgroundColor: `${siteDef.accentColor}15`,
-                  }}
-                >
-                  {siteDef.name}
+                <span className="px-2 py-0.5 rounded-md bg-[#111828] border border-[#38BDF8]/50 font-mono text-xs font-extrabold text-[#38BDF8]">
+                  P{config.slotNumber}
                 </span>
+                <h2 className="font-display text-base font-bold text-[#F8FAFC] truncate">
+                  Automation Hub
+                </h2>
+                <span className="text-xs text-[#94A3B8] truncate">({config.name})</span>
               </div>
-              <div className="mt-1 flex flex-wrap items-center gap-3 text-[11px] font-mono text-[#94A3B8]">
+
+              <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono text-[#94A3B8]">
                 <span>{config.partition}</span>
                 <span>·</span>
-                <span className="text-[#00F5B8]">{enabledUnlockedCount} selected</span>
-                <span>·</span>
-                <span className={lockedCount > 0 ? 'text-[#FF7A90]' : 'text-[#64748B]'}>
-                  {lockedCount} locked
-                </span>
-                <span>·</span>
-                <span className="text-[#00E5FF]">✓{config.sessionCompleted} today</span>
+                <span className="text-[#00E5FF]">✓{config.sessionCompleted} done</span>
               </div>
             </div>
 
+            {/* Top-Right Profile Master Lock Pill + Fullscreen + Close */}
             <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                disabled={busy}
+                onClick={handleToggleMasterLock}
+                title={
+                  config.automationLocked
+                    ? 'Profile Master Lock: LOCKED (Click to open)'
+                    : 'Profile Master Lock: OPEN (Click to lock)'
+                }
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-mono font-bold border transition-all cursor-pointer ${
+                  config.automationLocked
+                    ? 'lock-surface-red text-[#FF7A90]'
+                    : 'lock-surface-green text-[#5CF2A8]'
+                }`}
+              >
+                {config.automationLocked ? (
+                  <>
+                    <Lock className="w-3.5 h-3.5 text-[#FF3B5C]" />
+                    <span>LOCKED</span>
+                  </>
+                ) : (
+                  <>
+                    <LockOpen className="w-3.5 h-3.5 text-[#10D97B]" />
+                    <span>OPEN</span>
+                  </>
+                )}
+              </button>
+
               <button
                 type="button"
                 onClick={() => {
                   onClose();
                   onOpenFullView(config.browserId);
                 }}
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-[#131B2B] hover:bg-[#1A253A] text-[#38BDF8] border border-[#283754] cursor-pointer"
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-[#111828] hover:bg-[#1A2338] text-[#38BDF8] border border-[#222D45] cursor-pointer"
               >
                 <ExternalLink className="w-3.5 h-3.5" />
                 Fullscreen
               </button>
+
               <button
                 type="button"
                 onClick={onClose}
-                aria-label="Close Automation Controls Hub"
-                className="p-1.5 rounded-lg text-[#94A3B8] hover:text-white hover:bg-[#1A253A] cursor-pointer"
+                aria-label="Close Automation Hub"
+                className="p-1.5 rounded-xl text-[#94A3B8] hover:text-white hover:bg-[#1A2338] cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
           </div>
 
-          {/* PROMINENT RED/GREEN PROFILE MASTER LOCK PILL */}
-          <div
-            className={`rounded-xl px-3.5 py-2.5 border flex flex-wrap items-center justify-between gap-3 transition-all ${
-              config.automationLocked ? 'lock-surface-red' : 'lock-surface-green'
-            }`}
-          >
-            <div className="flex items-center gap-2.5 min-w-0">
-              <div
-                className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
-                  config.automationLocked
-                    ? 'bg-[#FF3B5C]/20 text-[#FF3B5C]'
-                    : 'bg-[#10D97B]/20 text-[#10D97B]'
-                }`}
-              >
-                {config.automationLocked ? (
-                  <Lock className="w-4 h-4" />
-                ) : (
-                  <LockOpen className="w-4 h-4" />
-                )}
-              </div>
-              <div className="min-w-0">
-                <div className="flex items-center gap-2">
-                  <span className="text-xs font-bold text-[#F8FAFC]">Profile Master Lock</span>
+          {/* LIVE 6-SITE SELECTOR PILLS */}
+          <div className="flex flex-wrap items-center gap-1.5">
+            {SITE_ORDER.map((s) => {
+              const def = TASK_SITES[s];
+              const active = config.site === s;
+              return (
+                <button
+                  key={s}
+                  type="button"
+                  disabled={busy}
+                  onClick={() => handleSiteChange(s)}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-all cursor-pointer ${
+                    active
+                      ? 'bg-[#111828] text-[#F8FAFC] shadow-sm'
+                      : 'bg-[#060911]/80 border-[#192236] text-[#94A3B8] hover:text-white'
+                  }`}
+                  style={
+                    active
+                      ? {
+                          borderColor: def.accentColor,
+                          boxShadow: `0 0 12px ${def.accentColor}26`,
+                        }
+                      : undefined
+                  }
+                >
                   <span
-                    className={`px-1.5 py-0.5 rounded font-mono text-[10px] font-bold tracking-wider ${
-                      config.automationLocked
-                        ? 'bg-[#FF3B5C] text-white'
-                        : 'bg-[#10D97B] text-[#070A11]'
-                    }`}
-                  >
-                    {config.automationLocked ? 'LOCKED' : 'UNLOCKED'}
-                  </span>
-                </div>
-                <p className="text-[11px] text-[#94A3B8] truncate">
-                  {config.automationLocked
-                    ? 'Automation blocked (skipped even on Start All). Unlock to run.'
-                    : 'Profile open — unlocked tasks can run independently or via Start All.'}
-                </p>
-              </div>
-            </div>
-
-            <button
-              type="button"
-              disabled={busy}
-              onClick={handleToggleMasterLock}
-              className={`px-3.5 py-1.5 rounded-lg text-xs font-bold border transition-colors cursor-pointer whitespace-nowrap ${
-                config.automationLocked
-                  ? 'bg-[#FF3B5C] hover:bg-[#FB7185] border-[#FF7A90]/60 text-white'
-                  : 'bg-[#10D97B] hover:bg-[#5CF2A8] border-[#5CF2A8]/60 text-[#070A11]'
-              }`}
-            >
-              {config.automationLocked ? 'Unlock Profile' : 'Lock Profile'}
-            </button>
+                    className="w-2 h-2 rounded-full shrink-0"
+                    style={{ backgroundColor: def.accentColor }}
+                  />
+                  <span>{def.shortName}</span>
+                </button>
+              );
+            })}
           </div>
         </div>
 
         {/* BODY */}
         <div className="flex-1 overflow-y-auto p-5 space-y-4">
+          {/* PROMINENT RED LOCK NOTICE BANNER WHEN PROFILE IS LOCKED */}
+          {config.automationLocked && (
+            <div className="lock-surface-red rounded-xl px-3.5 py-2.5 border flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <Lock className="w-4 h-4 text-[#FF3B5C] shrink-0" />
+                <div className="min-w-0">
+                  <div className="text-xs font-bold text-[#FF7A90]">
+                    Profile P{config.slotNumber} Master Lock is RED (LOCKED)
+                  </div>
+                  <div className="text-[11px] text-[#FDA4AF] truncate">
+                    Automation is blocked and skipped even during Start All until unlocked.
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={handleToggleMasterLock}
+                className="px-3 py-1 rounded-lg bg-[#FF3B5C] hover:bg-[#FB7185] text-white text-[11px] font-bold shrink-0 cursor-pointer"
+              >
+                Unlock Now
+              </button>
+            </div>
+          )}
+
           {notice && (
             <div
               className={`rounded-xl px-3.5 py-2.5 text-xs border flex items-center justify-between gap-2 ${
                 notice.tone === 'error'
                   ? 'lock-surface-red text-[#FF7A90]'
-                  : 'bg-[#0C223B] border-[#38BDF8]/50 text-[#38BDF8]'
+                  : notice.tone === 'soon'
+                    ? 'bg-[#271807] border-[#F59E0B]/50 text-[#FBBF24]'
+                    : 'bg-[#091124] border-[#38BDF8]/50 text-[#38BDF8]'
               }`}
             >
               <span className="flex items-center gap-2 font-medium">
                 {notice.tone === 'error' ? (
                   <ShieldAlert className="w-4 h-4 shrink-0 text-[#FF3B5C]" />
+                ) : notice.tone === 'soon' ? (
+                  <Clock className="w-4 h-4 shrink-0 text-[#F59E0B]" />
                 ) : (
                   <Zap className="w-4 h-4 shrink-0 text-[#00E5FF]" />
                 )}
@@ -382,70 +398,52 @@ export const AutomationControlsHub: React.FC<AutomationControlsHubProps> = ({
             </div>
           )}
 
-          {/* PLATFORM SELECTOR + SINGLE / MULTI MODE SWITCHER */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div className="space-y-1">
-              <label className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">
-                Assigned Platform
-              </label>
-              <select
-                value={config.site}
+          {/* SINGLE RUN | MULTI SELECT PILL SWITCHER + OPEN / LOCK LEGEND */}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-[#060911] border border-[#222D45] w-full sm:w-auto sm:min-w-[260px]">
+              <button
+                type="button"
                 disabled={busy}
-                onChange={(e) => handleSiteChange(e.target.value as TaskSite)}
-                aria-label="Assigned earning site"
-                className="w-full px-3 py-2 rounded-xl bg-[#131B2B] border border-[#283754] text-xs font-semibold text-[#F8FAFC] focus:outline-none focus:border-[#38BDF8] cursor-pointer"
+                onClick={() => handleModeSwitch('SINGLE')}
+                className={`py-1.5 px-3 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                  config.mode === 'SINGLE'
+                    ? 'bg-gradient-to-r from-[#38BDF8] to-[#00E5FF] text-[#060911]'
+                    : 'text-[#94A3B8] hover:text-white'
+                }`}
               >
-                {SITE_ORDER.map((site) => (
-                  <option key={site} value={site} className="bg-[#0C111C]">
-                    {TASK_SITES[site].name} ({TASK_SITES[site].tasks.length} tasks)
-                  </option>
-                ))}
-              </select>
+                Single Run
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => handleModeSwitch('MULTI')}
+                className={`py-1.5 px-3 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                  config.mode === 'MULTI'
+                    ? 'bg-gradient-to-r from-[#00F5B8] to-[#10D97B] text-[#060911]'
+                    : 'text-[#94A3B8] hover:text-white'
+                }`}
+              >
+                Multi Select
+              </button>
             </div>
 
-            <div className="space-y-1">
-              <label className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">
-                Execution Mode
-              </label>
-              <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-[#070A11] border border-[#283754]">
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => handleModeSwitch('SINGLE')}
-                  className={`py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
-                    config.mode === 'SINGLE'
-                      ? 'bg-gradient-to-r from-[#38BDF8] to-[#00E5FF] text-[#070A11]'
-                      : 'text-[#94A3B8] hover:text-white'
-                  }`}
-                >
-                  Single Mode
-                </button>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => handleModeSwitch('MULTI')}
-                  className={`py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
-                    config.mode === 'MULTI'
-                      ? 'bg-gradient-to-r from-[#00F5B8] to-[#38BDF8] text-[#070A11]'
-                      : 'text-[#94A3B8] hover:text-white'
-                  }`}
-                >
-                  Multi Mode
-                </button>
-              </div>
+            {/* Open / Lock Legend + Counts */}
+            <div className="flex items-center gap-3 text-[11px] font-mono">
+              <span className="inline-flex items-center gap-1.5 text-[#5CF2A8]">
+                <span className="w-2 h-2 rounded-full bg-[#10D97B]" />
+                Open: {openCount}
+              </span>
+              <span className="inline-flex items-center gap-1.5 text-[#FF7A90]">
+                <span className="w-2 h-2 rounded-full bg-[#FF3B5C]" />
+                Lock: {lockedCount}
+              </span>
             </div>
           </div>
 
-          {/* MODE HELPER HINT */}
-          <div className="text-[11px] text-[#94A3B8] bg-[#131B2B] border border-[#1D2940] rounded-lg px-3 py-2 flex items-center justify-between gap-2">
-            <span>
-              {config.mode === 'SINGLE'
-                ? 'Single Mode: Click any unlocked task card to immediately launch ONLY that task.'
-                : 'Multi Mode: Toggle multiple unlocked tasks ON/OFF below, then press Start Auto.'}
-            </span>
-            <span className="font-mono text-[10px] text-[#38BDF8] shrink-0">
-              {siteDef.tasks.length} tasks
-            </span>
+          <div className="text-[11px] text-[#94A3B8] bg-[#111828] border border-[#192236] rounded-xl px-3.5 py-2">
+            {config.mode === 'SINGLE'
+              ? 'Single Run: Tap any open task card below to immediately start ONLY that task.'
+              : 'Multi Select: Select multiple open tasks (red-locked tasks stay protected), then click Start.'}
           </div>
 
           {/* 2-COLUMN EXECUTIVE TASK CARD GRID */}
@@ -460,6 +458,22 @@ export const AutomationControlsHub: React.FC<AutomationControlsHubProps> = ({
               const isCurrentlyRunning = runtime.running && runtime.activeTaskKey === task.key;
               const TaskIcon = getTaskIcon(task.key);
 
+              const barColor = isTaskLocked
+                ? '#FF3B5C'
+                : isCurrentlyRunning
+                  ? '#00F5B8'
+                  : isSelected
+                    ? '#10D97B'
+                    : siteDef.accentColor;
+
+              const statusTag = isTaskLocked
+                ? 'LOCKED'
+                : isCurrentlyRunning
+                  ? 'ACTIVE'
+                  : isSelected
+                    ? 'ACTIVE'
+                    : 'READY';
+
               return (
                 <div
                   key={task.key}
@@ -472,26 +486,38 @@ export const AutomationControlsHub: React.FC<AutomationControlsHubProps> = ({
                       handleCardClick(task.key, task.label);
                     }
                   }}
-                  className={`rounded-xl p-3 border transition-all flex items-start justify-between gap-2.5 cursor-pointer select-none ${
+                  className={`rounded-xl p-3 border transition-all flex items-center justify-between gap-2.5 cursor-pointer select-none ${
                     isTaskLocked
                       ? 'lock-surface-red'
                       : isSelected
-                        ? 'lock-surface-green ring-1 ring-[#10D97B]/40'
-                        : 'bg-[#131B2B] border-[#283754] hover:border-[#38BDF8]/70'
+                        ? 'lock-surface-green ring-1 ring-[#10D97B]/45'
+                        : 'bg-[#111828] border-[#222D45] hover:border-[#38BDF8]/70'
                   }`}
                 >
-                  <div className="flex items-start gap-2.5 min-w-0">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    {/* 3px × 26px left color bar */}
+                    <span
+                      className="w-[3px] h-[26px] rounded-full shrink-0"
+                      style={{ backgroundColor: barColor }}
+                    />
+
+                    {/* 22px status icon badge */}
                     <div
-                      className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 border ${
+                      className={`w-[22px] h-[22px] rounded-md flex items-center justify-center shrink-0 border ${
                         isTaskLocked
-                          ? 'bg-[#FF3B5C]/20 border-[#FF3B5C]/50 text-[#FF3B5C]'
+                          ? 'bg-[#FF3B5C]/20 border-[#FF3B5C]/60 text-[#FF3B5C]'
                           : isSelected
-                            ? 'bg-[#10D97B]/20 border-[#10D97B]/50 text-[#5CF2A8]'
-                            : 'bg-[#0C111C] border-[#283754] text-[#38BDF8]'
+                            ? 'bg-[#10D97B]/20 border-[#10D97B]/60 text-[#5CF2A8]'
+                            : 'bg-[#0B101C] border-[#222D45] text-[#38BDF8]'
                       }`}
                     >
-                      <TaskIcon className="w-4 h-4" />
+                      {isSelected && !isTaskLocked ? (
+                        <Check className="w-3 h-3 stroke-[3]" />
+                      ) : (
+                        <TaskIcon className="w-3 h-3" />
+                      )}
                     </div>
+
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5">
                         <span className="text-xs font-bold text-[#F8FAFC] truncate">
@@ -501,29 +527,26 @@ export const AutomationControlsHub: React.FC<AutomationControlsHubProps> = ({
                           <span className="w-1.5 h-1.5 rounded-full bg-[#00F5B8] animate-pulse shrink-0" />
                         )}
                       </div>
-                      <div className="text-[10px] font-mono text-[#94A3B8] truncate">
-                        {task.network} · {task.targetDomain}
-                      </div>
-                      <div className="mt-1.5 flex items-center gap-1.5">
-                        {isTaskLocked ? (
-                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#FF3B5C]/25 border border-[#FF3B5C]/50 text-[9.5px] font-mono font-bold text-[#FF7A90]">
-                            LOCKED
-                          </span>
-                        ) : isSelected ? (
-                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#10D97B]/25 border border-[#10D97B]/50 text-[9.5px] font-mono font-bold text-[#5CF2A8]">
-                            <Check className="w-2.5 h-2.5" />
-                            {config.mode === 'SINGLE' ? 'ACTIVE' : 'ON'}
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-[#0C111C] border border-[#283754] text-[9.5px] font-mono text-[#64748B]">
-                            OFF
-                          </span>
-                        )}
+                      <div className="flex items-center gap-1.5 mt-0.5">
+                        <span
+                          className={`font-mono text-[9.5px] font-bold ${
+                            isTaskLocked
+                              ? 'text-[#FF7A90]'
+                              : isSelected
+                                ? 'text-[#5CF2A8]'
+                                : 'text-[#94A3B8]'
+                          }`}
+                        >
+                          {statusTag}
+                        </span>
+                        <span className="text-[9.5px] font-mono text-[#64748B] truncate">
+                          · {task.network}
+                        </span>
                       </div>
                     </div>
                   </div>
 
-                  {/* Dedicated Per-Task Red/Green Lock Button */}
+                  {/* Right 28px Red/Green Lock Square */}
                   <button
                     type="button"
                     disabled={busy}
@@ -533,10 +556,10 @@ export const AutomationControlsHub: React.FC<AutomationControlsHubProps> = ({
                         ? `Locked (Red) — click to unlock ${task.label}`
                         : `Unlocked (Green) — click to lock ${task.label}`
                     }
-                    className={`p-1.5 rounded-lg border shrink-0 transition-colors cursor-pointer ${
+                    className={`w-[28px] h-[28px] rounded-lg border shrink-0 flex items-center justify-center transition-colors cursor-pointer ${
                       isTaskLocked
-                        ? 'bg-[#FF3B5C]/25 border-[#FF3B5C]/70 text-[#FF3B5C] hover:bg-[#FF3B5C]/35'
-                        : 'bg-[#10D97B]/15 border-[#10D97B]/50 text-[#10D97B] hover:bg-[#10D97B]/25'
+                        ? 'bg-[#FF3B5C]/25 border-[#FF3B5C]/80 text-[#FF3B5C] hover:bg-[#FF3B5C]/35'
+                        : 'bg-[#10D97B]/15 border-[#10D97B]/60 text-[#10D97B] hover:bg-[#10D97B]/25'
                     }`}
                   >
                     {isTaskLocked ? (
@@ -548,55 +571,107 @@ export const AutomationControlsHub: React.FC<AutomationControlsHubProps> = ({
                 </div>
               );
             })}
+
+            {/* Dimmed UpcomingTaskCard items (e.g. VBoost YT View, OK Like, IG View) */}
+            {siteDef.upcomingTasks?.map((up) => (
+              <button
+                key={up.key}
+                type="button"
+                onClick={() =>
+                  setNotice({
+                    tone: 'soon',
+                    text: `${siteDef.name} "${up.label}" (${up.network}) is coming soon in an upcoming update.`,
+                  })
+                }
+                className="rounded-xl p-3 border border-[#192236] bg-[#0B101C]/70 opacity-60 hover:opacity-85 flex items-center justify-between gap-2.5 text-left cursor-pointer"
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <span className="w-[3px] h-[26px] rounded-full bg-[#334155] shrink-0" />
+                  <div className="w-[22px] h-[22px] rounded-md bg-[#111828] border border-[#222D45] text-[#64748B] flex items-center justify-center shrink-0">
+                    <Clock className="w-3 h-3" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-xs font-semibold text-[#94A3B8] truncate">{up.label}</div>
+                    <div className="font-mono text-[9.5px] text-[#64748B] truncate">
+                      {up.network} · Coming Soon
+                    </div>
+                  </div>
+                </div>
+                <span className="px-1.5 py-0.5 rounded bg-[#111828] border border-[#222D45] font-mono text-[9px] text-[#94A3B8] shrink-0">
+                  {up.etaLabel}
+                </span>
+              </button>
+            ))}
           </div>
 
-          {!canStart && !runtime.running && (
+          {!canStart && !runtime.running && !config.automationLocked && (
             <div className="flex items-center gap-2 text-[11px] text-[#F59E0B] bg-[#F59E0B]/10 border border-[#F59E0B]/35 rounded-lg px-3 py-2">
               <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-              <span>
-                {config.automationLocked
-                  ? 'Profile Master Lock is enabled. Unlock this profile above to start automation.'
-                  : 'Select at least one unlocked task above to start automation.'}
-              </span>
+              <span>Select at least one open task above to start automation.</span>
             </div>
           )}
         </div>
 
-        {/* FULL-WIDTH GRADIENT START / STOP ACTION FOOTER */}
-        <div className="px-5 py-3.5 bg-[#081324] border-t border-[#283754] flex items-center gap-2.5">
-          {!runtime.running ? (
-            <button
-              type="button"
-              disabled={busy || !canStart}
-              onClick={() => runAction(() => onStart(config.browserId))}
-              className="flex-1 inline-flex items-center justify-center gap-2 py-2.5 rounded-xl text-sm font-extrabold text-[#070A11] bg-gradient-to-r from-[#00F5B8] via-[#10D97B] to-[#38BDF8] hover:brightness-110 disabled:opacity-35 disabled:cursor-not-allowed transition-all cursor-pointer shadow-lg shadow-[#00F5B8]/15"
-            >
-              <Play className="w-4 h-4 fill-current" />
-              Start Auto ({config.mode === 'SINGLE' ? 'Single Task' : `${enabledUnlockedCount} Tasks`})
-            </button>
-          ) : (
-            <>
+        {/* BOTTOM FOOTER: ACTIVE / LOCKED SUMMARY + GRADIENT ACTION BUTTON */}
+        <div className="px-5 py-3.5 bg-[#091124] border-t border-[#222D45] flex flex-wrap items-center justify-between gap-3">
+          <div className="text-[11px] font-mono text-[#94A3B8] flex items-center gap-2">
+            <span className="text-[#00F5B8] font-bold">{enabledUnlockedCount} selected</span>
+            <span>·</span>
+            <span className="text-[#5CF2A8]">{openCount} open</span>
+            <span>·</span>
+            <span className={lockedCount > 0 ? 'text-[#FF7A90]' : 'text-[#64748B]'}>
+              {lockedCount} locked
+            </span>
+          </div>
+
+          <div className="flex items-center gap-2 flex-1 sm:flex-initial sm:min-w-[240px]">
+            {!runtime.running ? (
               <button
                 type="button"
-                disabled={busy}
-                onClick={() => runAction(() => onStop(config.browserId))}
-                className="flex-1 inline-flex items-center justify-center gap-2 py-2.5 rounded-xl text-sm font-extrabold text-white bg-gradient-to-r from-[#FF3B5C] to-[#FB7185] hover:brightness-110 transition-all cursor-pointer shadow-lg shadow-[#FF3B5C]/20"
+                disabled={busy || !canStart}
+                onClick={() => void runAction(() => onStart(config.browserId))}
+                className={`flex-1 inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl text-xs font-extrabold transition-all cursor-pointer ${
+                  config.automationLocked
+                    ? 'lock-surface-red text-[#FF7A90] opacity-80 cursor-not-allowed'
+                    : 'text-[#060911] bg-gradient-to-r from-[#00F5B8] via-[#10D97B] to-[#38BDF8] hover:brightness-110 disabled:opacity-35 disabled:cursor-not-allowed shadow-lg shadow-[#00F5B8]/15'
+                }`}
               >
-                <Square className="w-4 h-4 fill-current" />
-                Stop Auto
+                {config.automationLocked ? (
+                  <>
+                    <Lock className="w-4 h-4 text-[#FF3B5C]" />
+                    <span>Locked</span>
+                  </>
+                ) : (
+                  <>
+                    <Play className="w-4 h-4 fill-current" />
+                    <span>Start ({startLabelCount})</span>
+                  </>
+                )}
               </button>
-              <button
-                type="button"
-                disabled={busy || config.automationLocked}
-                onClick={() => runAction(() => onRestart(config.browserId))}
-                title="Restart Profile Automation"
-                className="px-4 py-2.5 rounded-xl text-xs font-bold bg-[#131B2B] hover:bg-[#1A253A] text-[#F8FAFC] border border-[#283754] inline-flex items-center gap-1.5 cursor-pointer"
-              >
-                <RotateCw className="w-4 h-4" />
-                Restart
-              </button>
-            </>
-          )}
+            ) : (
+              <>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void runAction(() => onStop(config.browserId))}
+                  className="flex-1 inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl text-xs font-extrabold text-white bg-gradient-to-r from-[#FF3B5C] to-[#FB7185] hover:brightness-110 transition-all cursor-pointer shadow-lg shadow-[#FF3B5C]/20"
+                >
+                  <Square className="w-4 h-4 fill-current" />
+                  <span>Stop</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={busy || config.automationLocked}
+                  onClick={() => void runAction(() => onRestart(config.browserId))}
+                  title="Restart Profile Automation"
+                  className="px-3.5 py-2.5 rounded-xl text-xs font-bold bg-[#111828] hover:bg-[#1A2338] text-[#F8FAFC] border border-[#222D45] inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <RotateCw className="w-4 h-4" />
+                  <span>Restart</span>
+                </button>
+              </>
+            )}
+          </div>
         </div>
       </div>
     </div>
